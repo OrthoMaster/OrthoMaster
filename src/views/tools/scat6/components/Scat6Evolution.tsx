@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, LayoutChangeEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
@@ -71,8 +71,9 @@ export const Scat6Evolution: React.FC<{
 
   const total = exams.length;
   const shown = range === null ? exams : exams.slice(-range);
-  // Baseline en vigueur pour chaque examen affiché.
-  const refs = shown.map((e) => [...baselines].reverse().find((b) => examTime(b) <= examTime(e)) ?? null);
+  // Baseline en vigueur pour chaque examen affiché : la dernière signée avant lui. Examens antérieurs
+  // à toute baseline : la 1re baseline (faite après coup) sert de repère, pour ne pas laisser de vide.
+  const refs = shown.map((e) => [...baselines].reverse().find((b) => examTime(b) <= examTime(e)) ?? baselines[0] ?? null);
 
   // Rien à suivre : il faut un point face à une baseline, ou au moins deux examens.
   if (total === 0 || (total < 2 && !refs[0])) return null;
@@ -106,7 +107,7 @@ export const Scat6Evolution: React.FC<{
         <View style={styles.flex}>
           <Scat6SectionTitle
             title="Évolution"
-            hint={`${shown.length < total ? `${shown.length} derniers examens sur ${total}` : `${total} examen(s)`} · pointillés verts : baseline de référence (valeur en vert sur l’axe) · cliquez un point pour le détail`}
+            hint={`${shown.length < total ? `${shown.length} derniers examens sur ${total}` : `${total} examen(s)`} · pointillés verts : baseline de référence (valeur en vert sur l’axe) · survolez un point pour le détail`}
           />
         </View>
         <RangeFilter range={range} total={total} onChange={setRange} />
@@ -171,6 +172,16 @@ const MiniChart: React.FC<{
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
+  // Le détail suit la souris ; un court délai permet de passer du point au détail (lien « Voir l'examen »).
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keepOpen = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+  const closeSoon = () => {
+    keepOpen();
+    closeTimer.current = setTimeout(() => setHover(null), 200);
+  };
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
 
   const known = points.map((p, i) => ({ ...p, i })).filter((p): p is Point & { i: number; value: number } => p.value !== null);
@@ -215,14 +226,15 @@ const MiniChart: React.FC<{
   const every = Math.max(1, Math.ceil(LABEL_MIN_W / Math.max(1, step)));
   const labelled = (i: number) => (n - 1 - i) % every === 0;
 
-  const shown = hover ?? pinned ?? last?.i ?? null;
+  // Point détaillé : survolé (web), sinon touché / cliqué.
+  const active = hover ?? pinned;
   const hitHalf = Math.min(28, half);
   const anchor = (i: number) => (n > 1 && i === 0 ? 'start' : n > 1 && i === n - 1 ? 'end' : 'middle');
-  const tip = pinned !== null ? points[pinned] : null;
+  const tip = active !== null ? points[active] : null;
 
   return (
     // Le détail d'un point peut déborder sur le graphique voisin : ce graphique passe au-dessus.
-    <View style={[styles.chart, cardWidth ? { width: cardWidth, flexGrow: 0, flexBasis: 'auto' } : null, pinned !== null && { zIndex: 5 }]}>
+    <View style={[styles.chart, cardWidth ? { width: cardWidth, flexGrow: 0, flexBasis: 'auto' } : null, active !== null && { zIndex: 5 }]}>
       <Text style={styles.chartTitle}>{title}</Text>
       <Text style={styles.chartSub}>
         {last ? `Dernier : ${formatScore(last.value)} (${last.label}, ${last.date})` : 'non réalisé'}
@@ -258,38 +270,24 @@ const MiniChart: React.FC<{
 
             {path && <Path d={path} stroke={SCAT.blue} strokeWidth={2} fill="none" strokeLinejoin="round" />}
             {known.map((p) => {
-              const active = p.i === shown || p.i === pinned;
-              const r = active ? 6 : n > 30 ? 3 : 4.5;
+              const on = p.i === active;
+              const r = on ? 6 : n > 30 ? 3 : 4.5;
               return (
                 <Circle
                   key={p.i}
                   cx={x(p.i)}
                   cy={y(p.value)}
                   r={r}
-                  fill={p.i === pinned ? SCAT.blueDark : SCAT.blue}
+                  fill={on ? SCAT.blueDark : SCAT.blue}
                   stroke={SCAT.card}
-                  strokeWidth={n > 30 && !active ? 1 : 2}
+                  strokeWidth={n > 30 && !on ? 1 : 2}
                 />
               );
             })}
-            {/* Valeur du point survolé / choisi (sinon le dernier) : une seule étiquette. */}
-            {shown !== null && points[shown]?.value !== null && pinned === null && (
-              <SvgText
-                x={x(shown)}
-                y={y(points[shown].value!) - 10 < 13 ? y(points[shown].value!) + 19 : y(points[shown].value!) - 10}
-                fontSize={12}
-                fontWeight="bold"
-                fill={SCAT.text}
-                textAnchor={anchor(shown)}
-                fontFamily="Roboto"
-              >
-                {formatScore(points[shown].value)}
-              </SvgText>
-            )}
             {points.map((p, i) =>
               labelled(i) ? (
                 <React.Fragment key={i}>
-                  <SvgText x={x(i)} y={CHART_H - 18} fontSize={11} fill={i === shown ? SCAT.text : SCAT.muted} textAnchor={anchor(i)} fontFamily="Roboto">
+                  <SvgText x={x(i)} y={CHART_H - 18} fontSize={11} fill={i === active ? SCAT.text : SCAT.muted} textAnchor={anchor(i)} fontFamily="Roboto">
                     {p.label}
                   </SvgText>
                   <SvgText x={x(i)} y={CHART_H - 5} fontSize={10} fill={SCAT.faint} textAnchor={anchor(i)} fontFamily="Roboto">
@@ -305,20 +303,27 @@ const MiniChart: React.FC<{
           points.map((p, i) => (
             <Pressable
               key={i}
-              {...({ onHoverIn: () => setHover(i), onHoverOut: () => setHover(null) } as any)}
+              {...({
+                onHoverIn: () => {
+                  keepOpen();
+                  setHover(i);
+                },
+                onHoverOut: closeSoon,
+              } as any)}
               onPress={() => setPinned(pinned === i ? null : i)}
               accessibilityLabel={`${title}, ${p.kind} ${p.date} : ${p.value === null ? 'non réalisé' : formatScore(p.value)}`}
               style={[styles.hit, { left: x(i) - hitHalf, width: 2 * hitHalf }]}
             />
           ))}
 
-        {/* Détail du point cliqué : valeur, écart à la baseline, lien vers l'examen. */}
-        {tip && pinned !== null && width > 0 && (
+        {/* Détail du point survolé / touché : valeur, écart à la baseline, lien vers l'examen. */}
+        {tip && active !== null && width > 0 && (
           <View
+            {...({ onMouseEnter: keepOpen, onMouseLeave: closeSoon } as any)}
             style={[
               styles.tip,
               {
-                left: Math.min(width - TIP_W, Math.max(0, x(pinned) - TIP_W / 2)),
+                left: Math.min(width - TIP_W, Math.max(0, x(active) - TIP_W / 2)),
                 ...(tip.value !== null && y(tip.value) > CHART_H / 2 ? { bottom: CHART_H - y(tip.value) + 12 } : { top: (tip.value !== null ? y(tip.value) : PAD.top) + 12 }),
               },
             ]}
@@ -327,7 +332,14 @@ const MiniChart: React.FC<{
               <Text style={styles.tipKind} numberOfLines={1}>
                 {tip.kind}
               </Text>
-              <Pressable onPress={() => setPinned(null)} accessibilityLabel="Fermer" hitSlop={8}>
+              <Pressable
+                onPress={() => {
+                  setPinned(null);
+                  setHover(null);
+                }}
+                accessibilityLabel="Fermer"
+                hitSlop={8}
+              >
                 <Ionicons name="close" size={16} color={SCAT.muted} />
               </Pressable>
             </View>
@@ -335,7 +347,13 @@ const MiniChart: React.FC<{
             <Text style={styles.tipValue}>
               {tip.value === null ? 'non réalisé' : formatScore(tip.value)}
               {tip.value !== null && tip.ref && tip.ref.value !== null ? (
-                <Text style={styles.tipDelta}>
+                <Text
+                  style={[
+                    styles.tipDelta,
+                    tip.value !== tip.ref.value &&
+                      ((tip.value > tip.ref.value) !== higherIsWorse ? styles.tipDeltaBetter : styles.tipDeltaWorse),
+                  ]}
+                >
                   {'  '}
                   {tip.value === tip.ref.value ? '= baseline' : `${signed(tip.value - tip.ref.value)} vs baseline (${formatScore(tip.ref.value)})`}
                 </Text>
@@ -344,6 +362,7 @@ const MiniChart: React.FC<{
             <Pressable
               onPress={() => onOpen(tip.uuid)}
               style={({ hovered }: any) => [styles.tipLink, hovered && styles.tipLinkHover]}
+              {...({ onHoverIn: keepOpen } as any)}
               accessibilityRole="link"
             >
               <Ionicons name="document-text-outline" size={16} color={SCAT.blue} />
@@ -485,20 +504,26 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: SCAT.muted,
   },
+  tipDeltaBetter: {
+    fontFamily: FONTS.medium,
+    color: SCAT.success,
+  },
+  tipDeltaWorse: {
+    fontFamily: FONTS.medium,
+    color: SCAT.danger,
+  },
   tipLink: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginTop: 6,
-    marginHorizontal: -6,
-    paddingHorizontal: 6,
-    paddingVertical: 5,
+    marginTop: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
     borderRadius: 8,
-    borderTopWidth: 1,
-    borderTopColor: SCAT.line,
+    backgroundColor: SCAT.blueSoft,
   },
   tipLinkHover: {
-    backgroundColor: SCAT.blueSoft,
+    backgroundColor: SCAT.blueLine,
   },
   tipLinkText: {
     flex: 1,
