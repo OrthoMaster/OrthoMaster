@@ -40,6 +40,8 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [kindsWidth, setKindsWidth] = useState(0);
+  // Historique : 10 examens par page (du plus récent au plus ancien).
+  const [page, setPage] = useState(0);
 
   const { data: patient, isLoading, isError, refetch } = useQuery({
     queryKey: scat6PatientKey(patientId),
@@ -72,6 +74,9 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
   const done = patient.assessments.filter((a) => a.status === 'completed');
   // Choc de chaque examen signé (déduit de l'ordre des examens, voir buildEpisodes).
   const episodes = episodeIndex(done);
+  const pageCount = Math.max(1, Math.ceil(done.length / HISTORY_PAGE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageRows = done.slice(currentPage * HISTORY_PAGE, (currentPage + 1) * HISTORY_PAGE);
 
   const activeRts = patient.rts.find((r) => r.status === 'active') ?? null;
   // Suivi ouvert mais dépassé : l'état du patient vient d'un examen plus récent (nouveau choc).
@@ -270,7 +275,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
           )}
 
           {/* ---- Évolution (examens signés d'un même choc) ---- */}
-          <Scat6Evolution assessments={patient.assessments} />
+          <Scat6Evolution assessments={patient.assessments} onOpen={(uuid) => navigation.navigate('scat6-report', { uuid })} />
 
           {/* ---- Historique ---- */}
           <Scat6SectionTitle title="Historique" hint={done.length ? `${done.length} examen(s) signé(s)` : null} />
@@ -291,17 +296,17 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                 <Text style={[styles.th, styles.cDiag, styles.right]}>Commotion</Text>
                 <View style={styles.cGo} />
               </View>
-              {done.map((a, i) => (
+              {pageRows.map((a, i) => (
                 <React.Fragment key={a.uuid}>
                 {/* Un même choc regroupe ses examens (après un choc, re-tests) sous une ligne « Choc du … ». */}
-                {episodes.get(a.uuid) && !(i > 0 && episodes.get(done[i - 1].uuid) === episodes.get(a.uuid)) ? (
+                {episodes.get(a.uuid) && !(i > 0 && episodes.get(pageRows[i - 1].uuid) === episodes.get(a.uuid)) ? (
                   <View style={[styles.tr, styles.chocRow]}>
                     <Ionicons name="flash-outline" size={16} color={SCAT.blueInk} />
                     <Text style={styles.chocText}>Choc du {formatInjury(episodes.get(a.uuid)!.injuryAt ?? a.started_at)}</Text>
                   </View>
                 ) : null}
                 {/* Une baseline n'appartient à aucun choc : ligne neutre, pour ne pas la ranger sous le choc du dessus. */}
-                {!episodes.get(a.uuid) && i > 0 && episodes.get(done[i - 1].uuid) ? (
+                {!episodes.get(a.uuid) && i > 0 && episodes.get(pageRows[i - 1].uuid) ? (
                   <View style={[styles.tr, styles.noChocRow]}>
                     <Text style={styles.noChocText}>Hors choc</Text>
                   </View>
@@ -345,6 +350,31 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                 </Pressable>
                 </React.Fragment>
               ))}
+              {pageCount > 1 && (
+                <View style={styles.pager}>
+                  <Text style={styles.pagerText}>
+                    {currentPage * HISTORY_PAGE + 1}–{currentPage * HISTORY_PAGE + pageRows.length} sur {done.length}
+                  </Text>
+                  <View style={styles.pagerButtons}>
+                    <PagerButton icon="chevron-back" label="Page précédente" disabled={currentPage === 0} onPress={() => setPage(currentPage - 1)} />
+                    {Array.from({ length: pageCount }, (_, k) => k)
+                      // Peu de pages : toutes ; sinon la 1re, la dernière et les voisines de la page courante.
+                      .filter((k) => pageCount <= 7 || k === 0 || k === pageCount - 1 || Math.abs(k - currentPage) <= 1)
+                      .map((k, idx, arr) => (
+                        <React.Fragment key={k}>
+                          {idx > 0 && k - arr[idx - 1] > 1 && <Text style={styles.pagerGap}>…</Text>}
+                          <PagerButton label={`Page ${k + 1}`} text={String(k + 1)} selected={k === currentPage} onPress={() => setPage(k)} />
+                        </React.Fragment>
+                      ))}
+                    <PagerButton
+                      icon="chevron-forward"
+                      label="Page suivante"
+                      disabled={currentPage === pageCount - 1}
+                      onPress={() => setPage(currentPage + 1)}
+                    />
+                  </View>
+                </View>
+              )}
             </View>
           )}
         </View>
@@ -376,7 +406,33 @@ const localDay = (iso: string | null | undefined) => {
 };
 
 /** Carte 3D d'un type d'examen (comme les cartes Outils). */
-export const KindCard: React.FC<{
+export const HISTORY_PAGE = 10;
+
+const PagerButton: React.FC<{
+  label: string;
+  text?: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  selected?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}> = ({ label, text, icon, selected, disabled, onPress }) => (
+  <Pressable
+    onPress={onPress}
+    disabled={disabled}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    accessibilityState={{ selected, disabled }}
+    style={({ hovered }: any) => [styles.pageBtn, selected && styles.pageBtnOn, !selected && !disabled && hovered && styles.pageBtnHover]}
+  >
+    {icon ? (
+      <Ionicons name={icon} size={16} color={disabled ? SCAT.faint : SCAT.blue} />
+    ) : (
+      <Text style={[styles.pageBtnText, selected && { color: SCAT.card }]}>{text}</Text>
+    )}
+  </Pressable>
+);
+
+const KindCard: React.FC<{
   width?: number;
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
@@ -538,6 +594,49 @@ const styles = StyleSheet.create({
   },
 
   /* ---- Historique ---- */
+  pager: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacings.md,
+    paddingVertical: Spacings.sm,
+    borderTopWidth: 1,
+    borderTopColor: SCAT.line,
+  },
+  pagerText: {
+    fontFamily: FONTS.regular,
+    fontSize: 13,
+    color: SCAT.muted,
+  },
+  pagerButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  pagerGap: {
+    fontFamily: FONTS.regular,
+    color: SCAT.muted,
+    paddingHorizontal: 2,
+  },
+  pageBtn: {
+    minWidth: 32,
+    height: 32,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageBtnOn: {
+    backgroundColor: SCAT.blue,
+  },
+  pageBtnHover: {
+    backgroundColor: SCAT.blueSoft,
+  },
+  pageBtnText: {
+    fontFamily: FONTS.medium,
+    fontSize: 13,
+    color: SCAT.blueInk,
+  },
   emptyText: {
     fontFamily: FONTS.body,
     fontSize: 15,
