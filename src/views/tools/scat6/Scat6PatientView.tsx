@@ -271,24 +271,29 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
               <View style={styles.sectionGap} />
               <Scat6SectionTitle title="En cours" hint="Enregistrés automatiquement : reprenez là où vous vous êtes arrêté." />
               {drafts.map((a) => (
+                // Téléphone : icône et texte sur une ligne, « Abandonner » et « Reprendre » sur la ligne du dessous.
                 <View key={a.uuid} style={[styles.draft, compact && styles.draftCompact]}>
-                  <View style={styles.draftIcon}>
-                    <Ionicons name="time-outline" size={22} color={SCAT.draft} />
+                  <View style={styles.draftInfo}>
+                    <View style={styles.draftIcon}>
+                      <Ionicons name="time-outline" size={22} color={SCAT.draft} />
+                    </View>
+                    <View style={styles.draftBody}>
+                      <Text style={styles.draftTitle}>{examLabel(a.exam_kind)}</Text>
+                      <Text style={styles.draftMeta}>
+                        Commencé {relativeDay(a.started_at).toLowerCase()} · dernière étape :{' '}
+                        {a.step && a.step in STEP_INFO ? STEP_INFO[a.step as keyof typeof STEP_INFO].title : 'démarrage'}
+                      </Text>
+                    </View>
                   </View>
-                  <View style={styles.draftBody}>
-                    <Text style={styles.draftTitle}>{examLabel(a.exam_kind)}</Text>
-                    <Text style={styles.draftMeta}>
-                      Commencé {relativeDay(a.started_at).toLowerCase()} · dernière étape :{' '}
-                      {a.step && a.step in STEP_INFO ? STEP_INFO[a.step as keyof typeof STEP_INFO].title : 'démarrage'}
-                    </Text>
+                  <View style={[styles.draftActions, compact && styles.draftActionsCompact]}>
+                    <Scat6Link title="Abandonner" icon="trash-outline" danger onPress={() => removeDraft(a)} />
+                    <Scat6Button
+                      title="Reprendre"
+                      icon="play"
+                      small
+                      onPress={() => navigation.navigate('scat6-exam', { uuid: a.uuid })}
+                    />
                   </View>
-                  <Scat6Link title="Abandonner" icon="trash-outline" danger onPress={() => removeDraft(a)} />
-                  <Scat6Button
-                    title="Reprendre"
-                    icon="play"
-                    small
-                    onPress={() => navigation.navigate('scat6-exam', { uuid: a.uuid })}
-                  />
                 </View>
               ))}
             </>
@@ -662,8 +667,28 @@ const styles = StyleSheet.create({
   },
   // Téléphone : le texte garde sa ligne, « Abandonner » et « Reprendre » passent dessous.
   draftCompact: {
-    flexWrap: 'wrap',
+    flexDirection: 'column',
+    alignItems: 'stretch',
     gap: Spacings.sm,
+  },
+  draftInfo: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacings.md,
+  },
+  draftActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacings.md,
+  },
+  // Ligne des boutons : séparée du texte par un filet, boutons à droite.
+  draftActionsCompact: {
+    justifyContent: 'flex-end',
+    borderTopWidth: 1,
+    borderTopColor: SCAT.line,
+    paddingTop: Spacings.sm,
   },
   draftBody: {
     flexGrow: 1,

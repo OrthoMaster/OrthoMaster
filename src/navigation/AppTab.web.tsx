@@ -16,6 +16,7 @@ import { ToolsStack } from './stacks/ToolsStack';
 import { useQuery } from '@tanstack/react-query';
 import { useGetUser } from '../../src/hooks/auth.hook';
 import { getExpertRequests, getMyBookingSetup } from '../services/v2/BookingService';
+import { useAppFeatures } from '../hooks/useAppFeatures';
 import { EXPERT_REQUESTS_KEY } from '../views/booking/requests/RequestsView';
 import Colors from '../../constants/Colors';
 import Spacings from '../../constants/Spacings';
@@ -43,11 +44,13 @@ const Sidebar = () => {
   const { data: user } = useGetUser();
   const [activeRoute, setActiveRoute] = useState('home');
 
-  /* ---- Formations › Tutorat : pastille des demandes en attente (expert) ---- */
+  /* ---- Formations › Tutorat : pastille des demandes en attente (expert), module booking activé ---- */
+  const { booking: bookingEnabled } = useAppFeatures();
   const { data: bookingSetup } = useQuery({
     queryKey: ['booking', 'me'],
     queryFn: () => getMyBookingSetup(),
     staleTime: 60 * 1000,
+    enabled: bookingEnabled,
   });
   // Même requête que l'onglet Demandes : le chiffre suit la liste sans appel en plus.
   const { data: expertRequests } = useQuery({
@@ -57,7 +60,7 @@ const Sidebar = () => {
       if (!result) throw new Error('requests');
       return result;
     },
-    enabled: bookingSetup?.is_expert === true,
+    enabled: bookingEnabled && bookingSetup?.is_expert === true,
     refetchInterval: 2 * 60 * 1000,
   });
   const pendingRequests = expertRequests?.pending.length ?? 0;

@@ -1,7 +1,7 @@
 /**
  * Accueil de l'onglet Formations (mobile et web) : trois entrées.
  *  - E-learning → Mes formations (training-list)
- *  - Tutorat    → espace rendez-vous experts (booking)
+ *  - Tutorat    → espace rendez-vous experts (booking), si le module est activé (Voyager : system.booking)
  *  - Diplôme    → pré-inscription au Diplôme Pharmacie (training-diploma)
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -27,6 +27,7 @@ import Colors from '../../../constants/Colors';
 import Spacings from '../../../constants/Spacings';
 
 import { getExpertRequests, getMyBookingSetup } from '../../services/v2/BookingService';
+import { useAppFeatures } from '../../hooks/useAppFeatures';
 import { EXPERT_REQUESTS_KEY } from '../booking/requests/RequestsView';
 import { DIPLOMA_COLOR, DIPLOMA_COLOR_DARK } from './DiplomaView';
 
@@ -285,11 +286,15 @@ export const FormationsHomeView = ({ navigation }) => {
     }, [navigation])
   );
 
+  /* ---- Tutorat : seulement si le module est activé (Voyager : system.booking) ---- */
+  const { booking: bookingEnabled } = useAppFeatures();
+
   /* ---- Tutorat : texte selon le rôle, pastille des demandes en attente (expert) ---- */
   const { data: bookingSetup } = useQuery({
     queryKey: ['booking', 'me'],
     queryFn: () => getMyBookingSetup(),
     staleTime: 60 * 1000,
+    enabled: bookingEnabled,
   });
   const isExpert = bookingSetup?.is_expert === true;
   // Même requête que l'onglet Demandes : le chiffre suit la liste sans appel en plus.
@@ -300,7 +305,7 @@ export const FormationsHomeView = ({ navigation }) => {
       if (!result) throw new Error('requests');
       return result;
     },
-    enabled: isExpert,
+    enabled: bookingEnabled && isExpert,
   });
   const pendingRequests = expertRequests?.pending.length ?? 0;
 
@@ -314,7 +319,10 @@ export const FormationsHomeView = ({ navigation }) => {
     // Un onLoad répété (image déjà affichée) ne change rien.
     setImageStatus((prev) => (prev[key] === status ? prev : { ...prev, [key]: status }));
   }, []);
-  const allSettled = Object.values(imageStatus).every((s) => s !== 'pending');
+  // Seulement les cartes affichées : sans Tutorat, son illustration n'est jamais chargée.
+  const allSettled = (Object.keys(imageStatus) as IllustrationKey[])
+    .filter((key) => key !== 'tutorat' || bookingEnabled)
+    .every((key) => imageStatus[key] !== 'pending');
   const anyPending = !allSettled;
 
   const [revealTimedOut, setRevealTimedOut] = useState(false);
@@ -371,6 +379,7 @@ export const FormationsHomeView = ({ navigation }) => {
           onPress={() => navigation.navigate('training-list')}
           style={cardStyle}
         />
+        {bookingEnabled && (
         <EntryCard
           title="Tutorat"
           description={
@@ -389,6 +398,7 @@ export const FormationsHomeView = ({ navigation }) => {
           onPress={() => navigation.navigate('booking')}
           style={cardStyle}
         />
+        )}
         <EntryCard
           title="Diplôme"
           description="Pré-inscription au Diplôme Pharmacie."

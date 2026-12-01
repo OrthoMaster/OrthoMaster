@@ -22,6 +22,7 @@ import { Scat6PageSkeleton } from '../../views/tools/scat6/components/Scat6Skele
 import { SCAT, useKeyboardOpen } from '../../views/tools/scat6/scat6Theme';
 import { getScat6Assessments } from '../../services/v2/Scat6Service';
 import { SCAT6_EXAMS_KEY } from '../../views/tools/scat6/scat6Queries';
+import { useAppFeatures } from '../../hooks/useAppFeatures';
 
 const Scat6Tab = createBottomTabNavigator();
 const PatientsStackNav = createStackNavigator();
@@ -64,12 +65,14 @@ const ExamsStack = () => (
 export const Scat6Space = ({ navigation }: { navigation: any }) => {
   const { data: user, isLoading } = useGetUser();
   const isDoctor = !!user && user.student_flg !== true;
+  // Module désactivé dans Voyager (system.scat6) : l'API répond 403, on l'annonce (lien direct, ancien onglet).
+  const features = useAppFeatures();
 
   // Brouillons en cours : pastille de l'onglet Examens.
   const { data: exams } = useQuery({
     queryKey: SCAT6_EXAMS_KEY,
     queryFn: getScat6Assessments,
-    enabled: isDoctor,
+    enabled: isDoctor && features.scat6,
     refetchInterval: 60 * 1000,
   });
   const drafts = exams?.filter((e) => e.status === 'draft').length ?? 0;
@@ -97,7 +100,19 @@ export const Scat6Space = ({ navigation }: { navigation: any }) => {
     if (!isLoading && user && !isDoctor) exit();
   }, [isLoading, user, isDoctor]);
 
-  if (isLoading || !user) return <Scat6PageSkeleton variant="space" />;
+  if (isLoading || !user || !features.loaded) return <Scat6PageSkeleton variant="space" />;
+  if (!features.scat6) {
+    return (
+      <View style={styles.page}>
+        <Scat6Empty
+          icon="pause-circle-outline"
+          title="SCAT6 indisponible"
+          message="L’outil n’est pas disponible pour le moment."
+          action={<Scat6Button title="Retour aux outils" variant="secondary" onPress={exit} />}
+        />
+      </View>
+    );
+  }
   if (!isDoctor) {
     return (
       <View style={styles.page}>

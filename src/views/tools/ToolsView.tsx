@@ -5,7 +5,9 @@
  *  - Que Choisir ?          → menu de démarrage (tools-que-choisir)
  *  - Guide patient          → menu des guides
  *  - Assistance IA          → web uniquement, abonnés (chatbot-view)
- *  - SCAT6                  → web et mobile, médecins = comptes non étudiants (tools-scat6)
+ *  - SCAT6                  → web et mobile, médecins = comptes non étudiants (tools-scat6),
+ *                              si le module est activé (Voyager : system.scat6)
+ * Mobile : avec SCAT6 (4 cartes), deux cartes par ligne.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -31,6 +33,7 @@ import { GuidePatientMenu } from './components/GuidePatient/GuidePatientMenu';
 import { LearningSupportMenu } from './components/LearningSupport/LearningSupport';
 
 import { me } from '../../services/v2/AuthService';
+import { useAppFeatures } from '../../hooks/useAppFeatures';
 
 import Colors from '../../../constants/Colors';
 import Spacings from '../../../constants/Spacings';
@@ -55,6 +58,8 @@ const PRESS_DEPTH = 5;
 const WEB_CARD_MAX_WIDTH = 640;
 const WEB_TWO_UP_CARD_MIN = 440;
 const ICON_SIZE = IS_WEB || isTablet ? 96 : 72;
+/** Mobile, deux cartes par ligne. */
+const ICON_SIZE_COMPACT = 56;
 
 const ToolCard = ({
   title,
@@ -64,6 +69,7 @@ const ToolCard = ({
   edge,
   onPress,
   style,
+  compact,
 }: {
   title: string;
   icon?: ImageSourcePropType;
@@ -73,6 +79,8 @@ const ToolCard = ({
   edge: string;
   onPress: () => void;
   style?: any;
+  /** Mobile, deux cartes par ligne : icône et titre plus petits. */
+  compact?: boolean;
 }) => {
   const press = useRef(new Animated.Value(0)).current;
   const animatePress = (toValue: number) => {
@@ -89,10 +97,15 @@ const ToolCard = ({
       accessibilityRole="button"
       accessibilityLabel={title}
     >
-      <View style={[styles.cardEdge, { backgroundColor: edge }]}>
-        <Animated.View style={[styles.cardFace, { backgroundColor: face, transform: [{ translateY }] }]}>
-          {iconElement ?? <Image source={icon} style={styles.icon} resizeMode="contain" />}
-          <Text style={styles.title} numberOfLines={2}>{title}</Text>
+      {/* Deux par ligne : les cartes d'une même ligne prennent la même hauteur. */}
+      <View style={[styles.cardEdge, compact && styles.flex, { backgroundColor: edge }]}>
+        <Animated.View
+          style={[styles.cardFace, compact && styles.cardFaceCompact, { backgroundColor: face, transform: [{ translateY }] }]}
+        >
+          {iconElement ?? <Image source={icon} style={[styles.icon, compact && styles.iconCompact]} resizeMode="contain" />}
+          <Text style={[styles.title, compact && styles.titleCompact]} numberOfLines={2}>
+            {title}
+          </Text>
         </Animated.View>
       </View>
     </Pressable>
@@ -136,15 +149,24 @@ export const ToolsView = ({ navigation }) => {
       });
   }, []);
 
+  // Module SCAT6 activé côté serveur (Voyager : system.scat6), et compte médecin.
+  const features = useAppFeatures();
+  const showScat6 = isDoctor && features.scat6;
+
   /* ---- Web : deux cartes par ligne quand elles tiennent, comme Formations ---- */
   const [bodyWidth, setBodyWidth] = useState(0);
   const usable = bodyWidth - Spacings.lg * 2;
   const twoUp = IS_WEB && usable >= WEB_TWO_UP_CARD_MIN * 2 + Spacings.lg;
-  const cardStyle = !IS_WEB
-    ? null
-    : twoUp
-      ? { width: Math.min(WEB_CARD_MAX_WIDTH, Math.floor((usable - Spacings.lg) / 2)) }
-      : styles.cardWeb;
+  // Mobile avec SCAT6 : 4 cartes, deux par ligne (une colonne de 4 ne tiendrait pas sans défiler).
+  const gridMobile = !IS_WEB && showScat6 && usable > 0;
+  const cardStyle = gridMobile
+    ? { width: Math.floor((usable - Spacings.md) / 2) }
+    : !IS_WEB
+      ? null
+      : twoUp
+        ? { width: Math.min(WEB_CARD_MAX_WIDTH, Math.floor((usable - Spacings.lg) / 2)) }
+        : styles.cardWeb;
+  const compactCards = gridMobile && !isTablet;
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
@@ -156,7 +178,7 @@ export const ToolsView = ({ navigation }) => {
 
       <ScrollView
         style={styles.body}
-        contentContainerStyle={[styles.content, styles.contentCentered, twoUp && styles.contentTwoUp]}
+        contentContainerStyle={[styles.content, styles.contentCentered, twoUp && styles.contentTwoUp, gridMobile && styles.contentGrid]}
         onLayout={(e) => setBodyWidth(e.nativeEvent.layout.width)}
         showsVerticalScrollIndicator={false}
       >
@@ -167,6 +189,7 @@ export const ToolsView = ({ navigation }) => {
           edge={CARD_COLORS.learning.edge}
           onPress={() => setShowLearningSupportMenu(true)}
           style={cardStyle}
+          compact={compactCards}
         />
         <ToolCard
           title="Que Choisir ?"
@@ -175,6 +198,7 @@ export const ToolsView = ({ navigation }) => {
           edge={CARD_COLORS.queChoisir.edge}
           onPress={() => setShowQueChoisirMenu(true)}
           style={cardStyle}
+          compact={compactCards}
         />
         <ToolCard
           title="Guide patient"
@@ -183,19 +207,21 @@ export const ToolsView = ({ navigation }) => {
           edge={CARD_COLORS.guidePatient.edge}
           onPress={() => setShowGuidePatientMenu(true)}
           style={cardStyle}
+          compact={compactCards}
         />
-        {isDoctor && (
+        {showScat6 && (
           <ToolCard
             title="SCAT6"
             iconElement={
-              <View style={styles.vectorIcon}>
-                <Ionicons name="pulse" size={ICON_SIZE * 0.6} color={Colors.white} />
+              <View style={[styles.vectorIcon, compactCards && styles.iconCompact]}>
+                <Ionicons name="pulse" size={(compactCards ? ICON_SIZE_COMPACT : ICON_SIZE) * 0.6} color={Colors.white} />
               </View>
             }
             face={CARD_COLORS.scat6.face}
             edge={CARD_COLORS.scat6.edge}
             onPress={() => navigation.navigate('tools-scat6')}
             style={cardStyle}
+            compact={compactCards}
           />
         )}
         {IS_WEB && hasSubscription && (
@@ -268,6 +294,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignContent: 'center',
   },
+  // Mobile avec SCAT6 : grille 2 × 2, écart réduit entre les colonnes.
+  contentGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: Spacings.md,
+    rowGap: Spacings.lg,
+    alignContent: 'center',
+  },
   contentTwoUp: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -295,6 +329,24 @@ const styles = StyleSheet.create({
   icon: {
     width: ICON_SIZE,
     height: ICON_SIZE,
+  },
+  flex: {
+    flex: 1,
+  },
+  iconCompact: {
+    width: ICON_SIZE_COMPACT,
+    height: ICON_SIZE_COMPACT,
+    borderRadius: ICON_SIZE_COMPACT / 2,
+  },
+  cardFaceCompact: {
+    flex: 1,
+    paddingVertical: Spacings.md,
+    paddingHorizontal: Spacings.sm,
+    justifyContent: 'center',
+  },
+  titleCompact: {
+    fontSize: 16,
+    lineHeight: 21,
   },
   vectorIcon: {
     width: ICON_SIZE,
