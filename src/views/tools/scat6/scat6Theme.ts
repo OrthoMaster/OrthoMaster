@@ -1,4 +1,5 @@
-import { Platform, useWindowDimensions } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Keyboard, Platform, useWindowDimensions } from 'react-native';
 
 import Colors from '../../../../constants/Colors';
 import Spacings from '../../../../constants/Spacings';
@@ -89,4 +90,22 @@ export const useScat6PagePadding = () => {
     /** Flèche « défiler vers le bas » : au-dessus de la barre d'onglets. */
     arrowBottom: bottom + Spacings.xs,
   };
+};
+
+/**
+ * Mobile : clavier ouvert ? Les barres fixées en bas (onglets flottants, actions de l'examen) se masquent :
+ * sur Android la fenêtre se redimensionne et elles remonteraient par-dessus le champ en cours de saisie.
+ */
+export const useKeyboardOpen = () => {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setOpen(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return open;
 };

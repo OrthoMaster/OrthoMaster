@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import Spacings from '../../../../../constants/Spacings';
@@ -12,7 +12,7 @@ import { Scat6DateInput } from '../components/Scat6DateInput';
 import { Scat6Button, Scat6Card, Scat6Choice, Scat6Link, Scat6Notice, Scat6SectionTitle } from '../components/Scat6UI';
 import { Scat6Counter } from '../components/Scat6Widgets';
 import { EXAM_ICON } from '../components/scat6Icons';
-import { SCAT, FONTS } from '../scat6Theme';
+import { SCAT, FONTS, useScat6Layout } from '../scat6Theme';
 import { Scat6ScrollView } from '../components/Scat6ScrollView';
 
 const DAY = 86_400_000;
@@ -93,9 +93,51 @@ export const ExamStart: React.FC<Props> = ({ patient, initialKind, starting, err
     onStart({ kind, injuryAt, list });
   };
 
+  // Type déjà choisi sur la fiche (carte « Après un choc », « Re-test », « Baseline ») : pas de second choix.
+  // Le médecin peut encore le changer (« Changer »), en cas de mauvaise carte.
+  const [showKinds, setShowKinds] = useState(!initialKind);
+  const { compact } = useScat6Layout();
+  // Baseline choisie sur la fiche : rien d'autre à renseigner (pas de choc, liste automatique) → démarrage direct.
+  const autoStart = initialKind === 'baseline';
+  const fired = useRef(false);
+  useEffect(() => {
+    if (autoStart && !fired.current) {
+      fired.current = true;
+      onStart({ kind: 'baseline', injuryAt: null, list });
+    }
+  }, [autoStart]);
+
+  if (autoStart && !error) {
+    return (
+      <View style={styles.preparing}>
+        <ActivityIndicator color={SCAT.blue} />
+        <Text style={styles.preparingText}>Préparation de la baseline…</Text>
+      </View>
+    );
+  }
+
+  const kindInfo = EXAM_KINDS.find((k) => k.id === kind)!;
+
   return (
-    <Scat6ScrollView contentContainerStyle={styles.scroll}>
+    <Scat6ScrollView contentContainerStyle={[styles.scroll, compact && { padding: Spacings.md }]}>
       <View style={styles.column}>
+        {!showKinds ? (
+          <Scat6Card>
+            <View style={styles.chosen}>
+              <View style={styles.chosenIcon}>
+                <Ionicons name={EXAM_ICON[kind]} size={22} color={SCAT.card} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={styles.chosenTitle}>{kindInfo.label}</Text>
+                <Text style={styles.kindHint}>{kindInfo.hint}</Text>
+              </View>
+              <Scat6Link title="Changer" onPress={() => setShowKinds(true)} />
+            </View>
+            {kind !== 'baseline' && !patient.has_baseline && (
+              <Scat6Notice tone="warning">Pas de baseline pour ce patient : les résultats ne pourront pas être comparés.</Scat6Notice>
+            )}
+          </Scat6Card>
+        ) : (
         <Scat6Card>
           <Scat6SectionTitle title="Type d’examen" />
           <View style={styles.kinds}>
@@ -113,6 +155,7 @@ export const ExamStart: React.FC<Props> = ({ patient, initialKind, starting, err
             <Scat6Notice tone="warning">Pas de baseline pour ce patient : les résultats ne pourront pas être comparés.</Scat6Notice>
           )}
         </Scat6Card>
+        )}
 
         {needsInjury && (
           <Scat6Card highlight={tried && !injuryAt}>
@@ -202,6 +245,39 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacings.sm,
+  },
+  flex: {
+    flex: 1,
+  },
+  preparing: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacings.sm,
+    padding: Spacings.lg,
+  },
+  preparingText: {
+    fontFamily: FONTS.medium,
+    fontSize: 15,
+    color: SCAT.muted,
+  },
+  chosen: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacings.md,
+  },
+  chosenIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: SCAT.blue,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chosenTitle: {
+    fontFamily: FONTS.title,
+    fontSize: 18,
+    color: SCAT.blueInk,
   },
   kind: {
     flexGrow: 1,

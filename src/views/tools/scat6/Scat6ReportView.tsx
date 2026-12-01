@@ -20,7 +20,7 @@ import type { Scat6Summary, SkippablePart } from '../../../scat6/core/types';
 import { getScat6Assessment, getScat6Patient, openScat6Report } from '../../../services/v2/Scat6Service';
 import { scat6Notify } from './components/Scat6Dialog';
 import { Scat6CompareTable, Scat6Consignes } from './components/Scat6Results';
-import { Scat6Button, Scat6Card, Scat6Empty, Scat6Header, Scat6Notice, Scat6SectionTitle } from './components/Scat6UI';
+import { Scat6Button, Scat6Card, Scat6Empty, Scat6Header, Scat6HeaderIconButton, Scat6Notice, Scat6SectionTitle } from './components/Scat6UI';
 import { Scat6PageSkeleton } from './components/Scat6Skeleton';
 import { goUpToPatient, openPatientScreen, scat6ExamKey, scat6PatientKey } from './scat6Queries';
 import { formatDate, formatDateTime, formatTime } from './scat6Format';
@@ -229,15 +229,16 @@ export const Scat6ReportView = ({ navigation, route }: { navigation: any; route:
         onBack={back}
         rightInline
         right={
-          <Scat6Button
-            title={compact ? 'PDF' : 'Télécharger le PDF'}
-            accessibilityLabel="Télécharger le PDF"
-            icon={IS_WEB ? 'download-outline' : 'share-outline'}
-            variant="light"
-            small
-            loading={downloading}
-            onPress={download}
-          />
+          compact ? (
+            <Scat6HeaderIconButton
+              icon={IS_WEB ? 'download-outline' : 'share-outline'}
+              accessibilityLabel="Télécharger le PDF"
+              loading={downloading}
+              onPress={download}
+            />
+          ) : (
+            <Scat6Button title="Télécharger le PDF" icon="download-outline" variant="light" small loading={downloading} onPress={download} />
+          )
         }
       />
 

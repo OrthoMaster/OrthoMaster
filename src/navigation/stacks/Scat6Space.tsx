@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, StyleSheet, Platform, StatusBar, Keyboard } from 'react-native';
+import React, { useCallback, useEffect } from 'react';
+import { View, StyleSheet, Platform, StatusBar } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
@@ -19,7 +19,7 @@ import { Scat6RtsView } from '../../views/tools/scat6/rts/Scat6RtsView';
 import { Scat6DialogHost } from '../../views/tools/scat6/components/Scat6Dialog';
 import { Scat6Empty, Scat6Button } from '../../views/tools/scat6/components/Scat6UI';
 import { Scat6PageSkeleton } from '../../views/tools/scat6/components/Scat6Skeleton';
-import { SCAT } from '../../views/tools/scat6/scat6Theme';
+import { SCAT, useKeyboardOpen } from '../../views/tools/scat6/scat6Theme';
 import { getScat6Assessments } from '../../services/v2/Scat6Service';
 import { SCAT6_EXAMS_KEY } from '../../views/tools/scat6/scat6Queries';
 
@@ -90,16 +90,7 @@ export const Scat6Space = ({ navigation }: { navigation: any }) => {
 
   // Mobile : barre flottante masquée tant que le clavier est ouvert (sinon, Android la remonte au-dessus
   // du clavier, par-dessus le champ en cours de saisie).
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-  useEffect(() => {
-    if (Platform.OS === 'web') return;
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardOpen(true));
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardOpen(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
+  const keyboardOpen = useKeyboardOpen();
 
   useEffect(() => {
     // Sans compte médecin, l'outil n'existe pas : retour aux Outils (lien direct d'un compte étudiant).

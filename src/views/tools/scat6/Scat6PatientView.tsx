@@ -19,6 +19,7 @@ import {
   Scat6Card,
   Scat6Empty,
   Scat6Header,
+  Scat6HeaderIconButton,
   Scat6Link,
   Scat6Notice,
   Scat6SectionTitle,
@@ -175,7 +176,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
         rightInline
         right={
           compact ? (
-            <Scat6Button title="" accessibilityLabel="Modifier le patient" icon="create-outline" variant="light" small onPress={() => setEditing(true)} />
+            <Scat6HeaderIconButton icon="create-outline" accessibilityLabel="Modifier le patient" onPress={() => setEditing(true)} />
           ) : (
             <>
               {status && <Scat6Badge label={status.label} tone={status.tone} />}
@@ -187,11 +188,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
 
       <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom} onRefresh={refetch}>
         <View style={styles.column}>
-          {compact && status ? (
-            <View style={styles.statusRow}>
-              <Scat6Badge label={status.label} tone={status.tone} icon="pulse" />
-            </View>
-          ) : null}
+
           {tooYoung && (
             <Scat6Notice tone="danger">
               Moins de 13 ans : le SCAT6 ne s’applique pas. Utilisez le Child SCAT6 (non disponible dans l’application).

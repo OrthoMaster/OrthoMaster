@@ -43,7 +43,7 @@ import {
 import { Scat6PageSkeleton } from '../components/Scat6Skeleton';
 import { goUpToPatient, invalidateScat6, scat6PatientKey } from '../scat6Queries';
 import { formatDate } from '../scat6Format';
-import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, WEB_SIDEBAR_WIDTH, useScat6PagePadding } from '../scat6Theme';
+import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, WEB_SIDEBAR_WIDTH, useScat6Layout, useScat6PagePadding } from '../scat6Theme';
 import { RtsAction, Scat6RtsMoveModal, moveTitle } from './Scat6RtsMoveModal';
 
 const rtsKey = (id: number) => ['scat6', 'rts', id];
@@ -57,6 +57,7 @@ const rtsKey = (id: number) => ['scat6', 'rts', id];
  */
 export const Scat6RtsView = ({ navigation, route }: { navigation: any; route: any }) => {
   const { pagePadding, arrowBottom } = useScat6PagePadding();
+  const { compact } = useScat6Layout();
   const queryClient = useQueryClient();
   const rtsId = Number(route.params?.rtsId) || null;
   const patientId = Number(route.params?.patientId) || null;
@@ -193,8 +194,16 @@ export const Scat6RtsView = ({ navigation, route }: { navigation: any; route: an
     );
   }
 
+  // Téléphone : « Retour au sport » puis le nom du dossier (comme le rapport), sans détails.
   const header = (subtitle: string, right?: React.ReactNode) => (
-    <Scat6Header title={`Retour au sport · ${patient.name}`} subtitle={subtitle} onBack={back} backLabel="Retour à la fiche" right={right} rightInline />
+    <Scat6Header
+      title={compact ? 'Retour au sport' : `Retour au sport · ${patient.name}`}
+      subtitle={compact ? patient.name : subtitle}
+      onBack={back}
+      backLabel="Retour à la fiche"
+      right={right}
+      rightInline
+    />
   );
 
   // Pas encore de suivi : date du choc puis ouverture.

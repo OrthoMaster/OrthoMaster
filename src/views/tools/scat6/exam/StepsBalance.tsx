@@ -68,6 +68,7 @@ export const BalanceStep: React.FC<StepProps> = ({ exam, data, showMissing, targ
 
   const firm = mbess(m.firm);
   const foam = mbess(m.foam);
+  const { compact } = useScat6Layout();
   // Démonstration : 460 px au plus, toute la largeur de la carte sur téléphone (rapport 720 × 400 gardé).
   const [demoSpace, setDemoSpace] = useState(0);
   const demoWidth = demoSpace ? Math.min(DEMO_WIDTH, demoSpace) : DEMO_WIDTH;
@@ -132,7 +133,9 @@ export const BalanceStep: React.FC<StepProps> = ({ exam, data, showMissing, targ
           icon="add"
           variant="secondary"
           onPress={() => exam.patchTests({ mbess: { ...m, foam: [null, null, null] } })}
-          style={styles.alignStart}
+          // Téléphone : libellé complet sur deux lignes, bouton sur toute la largeur.
+          wrap
+          style={compact ? null : styles.alignStart}
         />
       )}
 
@@ -228,7 +231,7 @@ export const TandemStep: React.FC<StepProps> = ({ exam, data, showMissing, targe
               </Text>
               <View style={styles.row}>
                 {v === null || v >= 0 ? <Scat6Link title="Échec" onPress={() => setTrial(i, -1)} /> : null}
-                {v !== null ? <Scat6Link title="Effacer" onPress={() => setTrial(i, null)} /> : null}
+                {v !== null ? <Scat6Link title="Effacer" danger onPress={() => setTrial(i, null)} /> : null}
               </View>
             </View>
           ))}
@@ -276,17 +279,20 @@ export const TandemStep: React.FC<StepProps> = ({ exam, data, showMissing, targe
               >
                 <View style={styles.dualTrialHead}>
                   <Text style={styles.trialLabel}>Essai {i + 1}</Text>
-                  {isBest ? <Text style={styles.bestTag}>Retenu</Text> : null}
+                  {/* Téléphone : pas de pastille (place) ; l'essai retenu est donné sous les essais. */}
+                  {isBest && !compact ? <Text style={styles.bestTag}>Retenu</Text> : null}
                 </View>
                 <Text style={[styles.trialValue, v !== null && v < 0 && { color: SCAT.danger }]}>
                   {v === null ? '—' : v < 0 ? 'Échec' : `${v} s`}
                 </Text>
-                <Text style={styles.help}>
-                  {errors} erreur{errors > 1 ? 's' : ''} de calcul
+                {/* Centré sous le temps ; téléphone : « erreur(s) » puis « de calcul » sur deux lignes nettes. */}
+                <Text style={[styles.help, styles.dualErrors]}>
+                  {errors} erreur{errors > 1 ? 's' : ''}
+                  {compact ? '\n' : ' '}de calcul
                 </Text>
                 <View style={styles.row}>
                   {v === null || v >= 0 ? <Scat6Link title="Échec" onPress={() => setDual(i, -1)} /> : null}
-                  {v !== null || errors > 0 ? <Scat6Link title="Effacer" onPress={() => setDual(i, null)} /> : null}
+                  {v !== null || errors > 0 ? <Scat6Link title="Effacer" danger onPress={() => setDual(i, null)} /> : null}
                 </View>
               </Pressable>
             );
@@ -441,6 +447,10 @@ const styles = StyleSheet.create({
   dualTrialOn: {
     borderColor: SCAT.blue,
     backgroundColor: SCAT.blueSoft,
+  },
+  dualErrors: {
+    textAlign: 'center',
+    lineHeight: 17,
   },
   dualTrialHead: {
     flexDirection: 'row',

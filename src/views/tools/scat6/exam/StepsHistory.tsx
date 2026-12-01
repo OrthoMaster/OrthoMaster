@@ -51,9 +51,22 @@ export const BackgroundStep: React.FC<StepProps> = (props) => {
 /* ===================== 2 · SYMPTÔMES ===================== */
 
 export const SymptomsStep: React.FC<StepProps> = (props) => {
-  const { exam, data, record, showMissing, target } = props;
+  const { exam, data, record, showMissing, target, scrollToTarget } = props;
   const baseline = record.exam_kind === 'baseline';
   const score = symptomScore(data.answers);
+
+  /**
+   * Réponse donnée : le symptôme suivant sans réponse vient au milieu de l'écran (le patient ou le médecin
+   * enchaîne sans faire défiler). Tous répondus : rien ne bouge.
+   */
+  const answer = (index: number, code: string, v: number) => {
+    const firstAnswer = valueOf(props, code) === null;
+    exam.answer(code, v);
+    if (!firstAnswer) return; // correction d'une réponse : on reste sur place
+    const after = SYMPTOMS.slice(index + 1).find((x) => valueOf(props, x.code) === null);
+    const nextOne = after ?? SYMPTOMS.slice(0, index).find((x) => valueOf(props, x.code) === null);
+    if (nextOne) setTimeout(() => scrollToTarget(nextOne.code), 60);
+  };
 
   return (
     <>
@@ -79,7 +92,7 @@ export const SymptomsStep: React.FC<StepProps> = (props) => {
             label={s.label}
             value={valueOf(props, s.code) as number | null}
             missing={showMissing && valueOf(props, s.code) === null}
-            onChange={(v) => exam.answer(s.code, v)}
+            onChange={(v) => answer(i, s.code, v)}
           />
         ))}
       </Scat6Card>

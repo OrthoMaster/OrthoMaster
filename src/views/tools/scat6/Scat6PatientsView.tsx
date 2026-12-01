@@ -8,7 +8,7 @@ import { DIAGNOSIS_LABEL, examLabel, sportLabel } from '../../../scat6/core/cont
 import { PatientStatusCode, patientStatusLabel } from '../../../scat6/core/rts';
 import { getScat6Patients, Scat6Patient } from '../../../services/v2/Scat6Service';
 import { Scat6PatientForm } from './components/Scat6PatientForm';
-import { Scat6Badge, Scat6Button, Scat6Choice, Scat6Empty, Scat6Header, Scat6Notice, Scat6PillBar } from './components/Scat6UI';
+import { Scat6Badge, Scat6Button, Scat6Choice, Scat6Empty, Scat6Header, Scat6HeaderIconButton, Scat6Notice, Scat6PillBar } from './components/Scat6UI';
 import { Scat6PatientsSkeleton } from './components/Scat6Skeleton';
 import { SPORT_ICON } from './components/scat6Icons';
 import { SCAT6_PATIENTS_KEY, invalidateScat6 } from './scat6Queries';
@@ -68,14 +68,11 @@ export const Scat6PatientsView = ({ navigation }: { navigation: any }) => {
         subtitle="Vos patients"
         rightInline
         right={
-          <Scat6Button
-            title={compact ? '' : 'Nouveau patient'}
-            accessibilityLabel="Nouveau patient"
-            icon="person-add-outline"
-            variant="light"
-            small
-            onPress={() => setCreating(true)}
-          />
+          compact ? (
+            <Scat6HeaderIconButton icon="person-add-outline" accessibilityLabel="Nouveau patient" onPress={() => setCreating(true)} />
+          ) : (
+            <Scat6Button title="Nouveau patient" icon="person-add-outline" variant="light" small onPress={() => setCreating(true)} />
+          )
         }
       />
 

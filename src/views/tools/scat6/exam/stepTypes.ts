@@ -12,4 +12,6 @@ export interface StepProps {
   target: (key: string) => (node: any) => void;
   /** Horloge partagée (1 s) : délai de la mémoire différée. */
   now: number;
+  /** Amène une cible (clé de `target`) au milieu de la zone visible (web et mobile). */
+  scrollToTarget: (key: string) => void;
 }

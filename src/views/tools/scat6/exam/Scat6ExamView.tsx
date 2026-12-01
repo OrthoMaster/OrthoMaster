@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, useWindowDimensions, Modal } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, useWindowDimensions, Modal, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -24,7 +24,7 @@ import { Scat6Badge, Scat6Button, Scat6Empty, Scat6Header, Scat6Link } from '../
 import { Scat6PageSkeleton } from '../components/Scat6Skeleton';
 import { goUpToPatient, goUpToPatients, invalidateScat6, scat6ExamKey, scat6PatientKey, useHideScat6TabBar } from '../scat6Queries';
 import { formatTime } from '../scat6Format';
-import { SCAT, FONTS, WEB_SIDEBAR_WIDTH, useScat6Layout } from '../scat6Theme';
+import { SCAT, FONTS, WEB_SIDEBAR_WIDTH, useKeyboardOpen, useScat6Layout } from '../scat6Theme';
 import { ExamStart } from './ExamStart';
 import { DecisionStep } from './StepDecision';
 import { BackgroundStep, OrientationStep, SymptomsStep } from './StepsHistory';
@@ -77,6 +77,9 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
   const insets = useSafeAreaInsets();
   // Sans colonne des étapes : fenêtre « Étapes » (liste + scores en direct).
   const [stepsOpen, setStepsOpen] = useState(false);
+  // Hauteur de la barre d'actions fixée en bas (réservée sous le contenu) ; clavier : barre masquée.
+  const [footerHeight, setFooterHeight] = useState(72);
+  const keyboardOpen = useKeyboardOpen();
   const { data: user } = useGetUser();
 
   const uuid: string | undefined = route.params?.uuid;
@@ -145,6 +148,35 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
     targets.current[key] = node;
   }, []);
   const [attempt, setAttempt] = useState(0);
+  // Hauteur visible de la zone qui défile (pour centrer une cible au-dessus de la barre d'actions).
+  const viewportHeight = useRef(0);
+
+  /**
+   * Centre une cible dans la zone visible. Web : scrollIntoView du navigateur. Mobile : position de la cible
+   * dans le contenu (measureLayout), puis défilement ; scrollIntoView n'existe pas en natif.
+   */
+  const scrollToTarget = useCallback(
+    (key: string) => {
+      const node = targets.current[key];
+      if (!node) return;
+      if (Platform.OS === 'web') {
+        node.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      const scroll: any = scrollRef.current;
+      const content = scroll?.getInnerViewRef?.() ?? scroll?.getInnerViewNode?.();
+      if (!content || !node.measureLayout) return;
+      node.measureLayout(
+        content,
+        (_x: number, y: number, _w: number, h: number) => {
+          const visible = viewportHeight.current - footerHeight;
+          scroll.scrollTo({ y: Math.max(0, y + h / 2 - visible / 2), animated: true });
+        },
+        () => undefined
+      );
+    },
+    [footerHeight]
+  );
 
   const goTo = useCallback(
     (step: Scat6Step) => {
@@ -167,7 +199,7 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
     const missing = stepMissing(record.step, record.data, now);
     if (missing) {
       setAttempt((a) => a + 1);
-      targets.current[missing.key]?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      scrollToTarget(missing.key);
       return;
     }
     // Étape terminée normalement : elle n'est plus « non réalisée ».
@@ -275,8 +307,8 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
     return (
       <View style={styles.page}>
         <Scat6Header
-          title={`Nouvel examen · ${patientQuery.data.name}`}
-          subtitle={`${sportLabel(patientQuery.data.sport)} · né·e en ${patientQuery.data.birth_year}`}
+          title={compact ? patientQuery.data.name : `Nouvel examen · ${patientQuery.data.name}`}
+          subtitle={compact ? 'Nouvel examen' : `${sportLabel(patientQuery.data.sport)} · né·e en ${patientQuery.data.birth_year}`}
           onBack={() => goUpToPatient(navigation, patientQuery.data!.id)}
         />
         <ExamStart
@@ -312,7 +344,7 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
   const summary = summarize(data);
   const skippable = (SKIPPABLE as string[]).includes(step);
   const Step = STEP_COMPONENTS[step];
-  const stepProps: StepProps = { exam, record, data, showMissing: attempt > 0, target, now };
+  const stepProps: StepProps = { exam, record, data, showMissing: attempt > 0, target, now, scrollToTarget };
   const remaining = data.tests.memory.endedAt ? delayedRecallRemainingMs(new Date(data.tests.memory.endedAt), new Date(now)) : null;
   const order = SCAT6_STEPS.filter((s) => isStepAvailable(s, data) || s === 'tandem');
   const position = SCAT6_STEPS.indexOf(step);
@@ -462,13 +494,18 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
 
   return (
     <View style={styles.page}>
+      {/* Téléphone : le nom du dossier, puis le type d'examen seulement (date du choc : voir Renseignements / rapport). */}
       <Scat6Header
-        title={`SCAT6 · ${patient?.name ?? ''}`}
-        subtitle={`${examLabel(record.exam_kind)}${
-          record.injury_at
-            ? ` · choc du ${formatInjury(record.injury_at)} · ${sinceInjuryLabel(record.injury_at, record.started_at ?? Date.now())}`
-            : ''
-        }`}
+        title={compact ? patient?.name ?? 'Examen' : `SCAT6 · ${patient?.name ?? ''}`}
+        subtitle={
+          compact
+            ? examLabel(record.exam_kind)
+            : `${examLabel(record.exam_kind)}${
+                record.injury_at
+                  ? ` · choc du ${formatInjury(record.injury_at)} · ${sinceInjuryLabel(record.injury_at, record.started_at ?? Date.now())}`
+                  : ''
+              }`
+        }
         onBack={exit}
         backLabel="Quitter (l’examen reste enregistré)"
         rightInline
@@ -483,11 +520,6 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
         )}
 
         <View style={styles.main}>
-          {!showStepper && (
-            <View style={styles.progress}>
-              <View style={[styles.progressFill, { width: `${((position + 1) / SCAT6_STEPS.length) * 100}%` }]} />
-            </View>
-          )}
           {/* En-tête de l'étape : fixe, seul le contenu dessous défile. */}
           <View style={[styles.stepHeadBar, compact && styles.stepHeadBarCompact]}>
             <View style={[styles.column, styles.stepHead]}>
@@ -524,7 +556,23 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
               ) : null}
             </View>
           </View>
-          <Scat6ScrollView ref={scrollRef} contentContainerStyle={[styles.mainContent, compact && styles.mainContentCompact]}>
+          {/* Progression (sans colonne des étapes) : sous la barre d'étape, sur fond clair (visible). */}
+          {!showStepper && (
+            <View style={styles.progress} accessibilityLabel={`Étape ${info.number} sur 6`}>
+              <View style={[styles.progressFill, { width: `${((position + 1) / SCAT6_STEPS.length) * 100}%` }]} />
+            </View>
+          )}
+          <Scat6ScrollView
+            ref={scrollRef}
+            contentContainerStyle={[
+              styles.mainContent,
+              compact && styles.mainContentCompact,
+              // La barre d'actions est posée par-dessus le bas du contenu : on réserve sa hauteur.
+              { paddingBottom: footerHeight + Spacings.lg },
+            ]}
+            arrowBottom={footerHeight + Spacings.xs}
+            onLayout={(e) => (viewportHeight.current = e.nativeEvent.layout.height)}
+          >
             <View style={styles.column}>
               {step === 'decision' ? (
                 <DecisionStep
@@ -542,7 +590,16 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
           </Scat6ScrollView>
 
           {/* ---- Barre d'actions ---- */}
-          <View style={[styles.footer, compact && styles.footerCompact, { paddingBottom: Spacings.sm + insets.bottom }]}>
+          {/* Fixée en bas, fond blanc légèrement translucide ; masquée clavier ouvert (mobile). */}
+          <View
+            onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
+            style={[
+              styles.footer,
+              compact && styles.footerCompact,
+              { paddingBottom: Spacings.sm + insets.bottom },
+              keyboardOpen && styles.footerHidden,
+            ]}
+          >
             {/* Téléphone : message ou « Partie non réalisée » sur sa propre ligne, au-dessus des boutons. */}
             {compact && (attempt > 0 && missing ? true : skippable) ? (
               <View style={styles.footerNote}>
@@ -834,9 +891,12 @@ const styles = StyleSheet.create({
   main: {
     flex: 1,
   },
+  footerHidden: {
+    display: 'none',
+  },
   progress: {
     height: 4,
-    backgroundColor: SCAT.blueSoft,
+    backgroundColor: SCAT.blueLine,
   },
   progressFill: {
     height: '100%',
@@ -939,7 +999,11 @@ const styles = StyleSheet.create({
 
   /* ---- Barre d'actions ---- */
   footer: {
-    backgroundColor: SCAT.card,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     borderTopWidth: 1,
     borderTopColor: SCAT.line,
     paddingVertical: Spacings.sm,

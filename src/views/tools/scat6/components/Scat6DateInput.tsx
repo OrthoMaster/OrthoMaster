@@ -155,14 +155,17 @@ const CalendarModal: React.FC<{
                   key={iso}
                   disabled={outOfRange(iso)}
                   onPress={() => onPick(iso)}
-                  style={[styles.cell, styles.day, iso === value && styles.daySelected, iso === today && iso !== value && styles.dayToday]}
+                  style={styles.cell}
                   accessibilityRole="button"
                   accessibilityState={{ selected: iso === value, disabled: outOfRange(iso) }}
                   accessibilityLabel={parseIso(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
                 >
-                  <Text style={[styles.dayText, iso === value && { color: SCAT.card }, outOfRange(iso) && { color: SCAT.line }]}>
-                    {Number(iso.slice(8))}
-                  </Text>
+                  {/* Rond de taille fixe centré dans la case : la case (1/7 de largeur) n'est pas toujours carrée. */}
+                  <View style={[styles.day, iso === value && styles.daySelected, iso === today && iso !== value && styles.dayToday]}>
+                    <Text style={[styles.dayText, iso === value && { color: SCAT.card }, outOfRange(iso) && { color: SCAT.line }]}>
+                      {Number(iso.slice(8))}
+                    </Text>
+                  </View>
                 </Pressable>
               ) : (
                 <View key={`e${i}`} style={styles.cell} />
@@ -253,7 +256,7 @@ const styles = StyleSheet.create({
   },
   cell: {
     width: `${100 / 7}%`,
-    aspectRatio: 1,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -267,7 +270,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   day: {
-    borderRadius: 999,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   daySelected: {
     backgroundColor: SCAT.blue,

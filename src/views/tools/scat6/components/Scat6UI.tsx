@@ -107,6 +107,8 @@ interface ButtonProps {
   small?: boolean;
   /** Libellé lu quand le bouton n'a qu'une icône (title vide). */
   accessibilityLabel?: string;
+  /** Libellé long : sur plusieurs lignes au lieu d'être coupé (« … »). */
+  wrap?: boolean;
 }
 
 /** Bouton 3D : la face s'enfonce dans sa tranche quand on appuie. */
@@ -120,6 +122,7 @@ export const Scat6Button: React.FC<ButtonProps> = ({
   style,
   small,
   accessibilityLabel,
+  wrap,
 }) => {
   const press = useRef(new Animated.Value(0)).current;
   const c = BUTTON_COLORS[variant];
@@ -153,7 +156,10 @@ export const Scat6Button: React.FC<ButtonProps> = ({
             <>
               {icon ? <Ionicons name={icon} size={small ? 16 : 18} color={c.text} /> : null}
               {title ? (
-                <Text style={[styles.buttonText, small && styles.buttonTextSmall, { color: c.text }]} numberOfLines={1}>
+                <Text
+                  style={[styles.buttonText, small && styles.buttonTextSmall, wrap && styles.buttonTextWrap, { color: c.text }]}
+                  numberOfLines={wrap ? undefined : 1}
+                >
                   {title}
                 </Text>
               ) : null}
@@ -235,6 +241,28 @@ export const Scat6Choice: React.FC<ChoiceProps> = ({ label, selected, onPress, t
     </Pressable>
   );
 };
+
+/**
+ * Bouton d'en-tête (téléphone) : carré arrondi plat, icône blanche sur fond blanc translucide.
+ * Pas de 3D : dans la bande bleue il reste discret à côté du titre.
+ */
+export const Scat6HeaderIconButton: React.FC<{
+  icon: keyof typeof Ionicons.glyphMap;
+  accessibilityLabel: string;
+  onPress: () => void;
+  loading?: boolean;
+}> = ({ icon, accessibilityLabel, onPress, loading }) => (
+  <Pressable
+    onPress={onPress}
+    disabled={loading}
+    hitSlop={6}
+    accessibilityRole="button"
+    accessibilityLabel={accessibilityLabel}
+    style={({ pressed }) => [styles.headerIconButton, pressed && styles.headerIconButtonPressed]}
+  >
+    {loading ? <ActivityIndicator size="small" color={SCAT.card} /> : <Ionicons name={icon} size={21} color={SCAT.card} />}
+  </Pressable>
+);
 
 /**
  * Rangée de pastilles de filtre. Écran large : passage à la ligne. Téléphone : une seule ligne
@@ -576,6 +604,21 @@ const styles = StyleSheet.create({
     borderColor: SCAT.line,
     padding: Spacings.lg,
     gap: Spacings.md,
+  },
+  buttonTextWrap: {
+    flexShrink: 1,
+    textAlign: 'center',
+  },
+  headerIconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerIconButtonPressed: {
+    backgroundColor: 'rgba(255,255,255,0.35)',
   },
   pills: {
     flexDirection: 'row',
