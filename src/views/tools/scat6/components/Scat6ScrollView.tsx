@@ -1,5 +1,5 @@
 import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
-import { View, ScrollView, Pressable, StyleSheet, ScrollViewProps, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { View, ScrollView, Pressable, StyleSheet, ScrollViewProps, NativeScrollEvent, NativeSyntheticEvent, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import Spacings from '../../../../../constants/Spacings';
@@ -11,6 +11,8 @@ const END_TOLERANCE = 24;
 interface Props extends ScrollViewProps {
   /** Décalage du bouton depuis le bas (au-dessus de la barre d'onglets ou d'actions). */
   arrowBottom?: number;
+  /** Tirer vers le bas pour recharger (mobile) : relit les données de l'écran. */
+  onRefresh?: () => Promise<unknown> | unknown;
 }
 
 /**
@@ -18,8 +20,19 @@ interface Props extends ScrollViewProps {
  * ne se voit pas comme telle. Tant qu'il reste du contenu plus bas, une flèche ronde en bas à droite
  * l'indique ; un clic descend d'environ une hauteur d'écran.
  */
-export const Scat6ScrollView = forwardRef<ScrollView, Props>(({ arrowBottom = Spacings.lg, onScroll, onLayout, onContentSizeChange, children, ...props }, ref) => {
+export const Scat6ScrollView = forwardRef<ScrollView, Props>(({ arrowBottom = Spacings.lg, onRefresh, onScroll, onLayout, onContentSizeChange, children, ...props }, ref) => {
   const inner = useRef<ScrollView>(null);
+  // Indicateur seulement pendant un rechargement demandé par le geste (pas aux relectures automatiques).
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    if (!onRefresh) return;
+    setRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
   useImperativeHandle(ref, () => inner.current as ScrollView);
 
   // Refs en parallèle : le clic lit les dernières mesures sans attendre un rendu.
@@ -44,6 +57,9 @@ export const Scat6ScrollView = forwardRef<ScrollView, Props>(({ arrowBottom = Sp
         {...props}
         ref={inner}
         scrollEventThrottle={64}
+        refreshControl={
+          onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={SCAT.blue} colors={[SCAT.blue]} /> : undefined
+        }
         // Mobile : un appui sur un bouton ferme le clavier ET agit ; iOS : le contenu remonte au-dessus du clavier.
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets

@@ -20,8 +20,9 @@ import type { Scat6Summary, SkippablePart } from '../../../scat6/core/types';
 import { getScat6Assessment, getScat6Patient, openScat6Report } from '../../../services/v2/Scat6Service';
 import { scat6Notify } from './components/Scat6Dialog';
 import { Scat6CompareTable, Scat6Consignes } from './components/Scat6Results';
-import { Scat6Button, Scat6Card, Scat6Empty, Scat6Header, Scat6Loading, Scat6Notice, Scat6SectionTitle } from './components/Scat6UI';
-import { goUpToPatient, scat6ExamKey, scat6PatientKey } from './scat6Queries';
+import { Scat6Button, Scat6Card, Scat6Empty, Scat6Header, Scat6Notice, Scat6SectionTitle } from './components/Scat6UI';
+import { Scat6PageSkeleton } from './components/Scat6Skeleton';
+import { goUpToPatient, openPatientScreen, scat6ExamKey, scat6PatientKey } from './scat6Queries';
 import { formatDate, formatDateTime, formatTime } from './scat6Format';
 import { formatInjury, previousExamOfInjury, sinceInjuryLabel } from '../../../scat6/core/injury';
 import { SCAT, FONTS, IS_WEB, PAGE_MAX_WIDTH, TAB_BAR_SPACE, WEB_SIDEBAR_WIDTH, useScat6Layout, useScat6PagePadding } from './scat6Theme';
@@ -57,10 +58,10 @@ export const Scat6ReportView = ({ navigation, route }: { navigation: any; route:
     if (a?.status === 'draft') navigation.replace('scat6-exam', { uuid: a.uuid });
   }, [a?.status]);
 
-  // Retour : toujours à la fiche du patient (voir goUpToPatient).
+  // Retour : fiche du patient, ou liste des examens si ouvert depuis l'onglet Examens (voir goUpToPatient).
   const back = () => goUpToPatient(navigation, a?.patient_id);
 
-  if (isLoading) return <Scat6Loading />;
+  if (isLoading) return <Scat6PageSkeleton variant="report" />;
   if (!a) {
     return (
       <View style={styles.page}>
@@ -74,7 +75,7 @@ export const Scat6ReportView = ({ navigation, route }: { navigation: any; route:
     );
   }
 
-  if (a.status === 'draft') return <Scat6Loading />;
+  if (a.status === 'draft') return <Scat6PageSkeleton variant="exam" />;
 
   const data = a.data;
   const t = data.tests;
@@ -106,10 +107,10 @@ export const Scat6ReportView = ({ navigation, route }: { navigation: any; route:
   const banner = isBaseline
     ? { tone: SCAT.success, soft: SCAT.successSoft, icon: 'flag' as const, title: 'Baseline enregistrée', text: 'Référence pour les prochains examens de ce patient.' }
     : a.diagnosis === 'oui'
-      ? { tone: SCAT.danger, soft: SCAT.dangerSoft, icon: 'warning' as const, title: 'Commotion cérébrale : Oui', text: 'Pas de retour au sport aujourd’hui ; reprise progressive selon les règles ci-dessous.' }
+      ? { tone: SCAT.danger, soft: SCAT.dangerSoft, icon: 'warning' as const, title: 'Commotion cérébrale : Oui', text: 'Pas de retour au sport aujourd’hui ; reprise progressive (voir ci-dessous).' }
       : a.diagnosis === 'differe'
         ? { tone: SCAT.warning, soft: SCAT.warningSoft, icon: 'time' as const, title: 'Diagnostic différé', text: 'En cas de doute : re-tester le lendemain ou avant 72 h.' }
-        : { tone: SCAT.blue, soft: SCAT.blueSoft, icon: 'checkmark-circle' as const, title: 'Commotion cérébrale : Non', text: 'Selon le jugement clinique du médecin.' };
+        : { tone: SCAT.blue, soft: SCAT.blueSoft, icon: 'checkmark-circle' as const, title: 'Commotion cérébrale : Non', text: 'Pas de commotion retenue, selon le jugement clinique du médecin.' };
 
   // Cartes de détail 1 → 4 (étapes du SCAT6).
   const details = [
@@ -223,8 +224,8 @@ export const Scat6ReportView = ({ navigation, route }: { navigation: any; route:
   return (
     <View style={styles.page}>
       <Scat6Header
-        title={`Rapport · ${a.patient.name}`}
-        subtitle={`${examLabel(a.exam_kind)} · signé le ${formatDateTime(a.completed_at)} par Dr ${a.signed_by ?? ''}`}
+        title={compact ? 'Rapport' : `Rapport · ${a.patient.name}`}
+        subtitle={compact ? a.patient.name : `${examLabel(a.exam_kind)} · signé le ${formatDateTime(a.completed_at)} par Dr ${a.signed_by ?? ''}`}
         onBack={back}
         rightInline
         right={
@@ -240,27 +241,36 @@ export const Scat6ReportView = ({ navigation, route }: { navigation: any; route:
         }
       />
 
-      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
+      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom} onRefresh={refetch}>
         <View style={styles.column}>
           {/* ---- Décision ---- */}
+          {/*
+            Même carte pour les 3 issues (baseline, commotion oui / non, différé) : conclusion en tête,
+            puis toujours les mêmes repères dans le même ordre (« — » quand sans objet).
+          */}
           <View style={[styles.banner, compact && styles.bannerCompact, { backgroundColor: banner.soft, borderColor: banner.tone }]}>
-            <View style={[styles.bannerIcon, { backgroundColor: banner.tone }]}>
-              <Ionicons name={banner.icon} size={26} color={SCAT.card} />
+            <View style={styles.bannerHead}>
+              <View style={[styles.bannerIcon, { backgroundColor: banner.tone }]}>
+                <Ionicons name={banner.icon} size={26} color={SCAT.card} />
+              </View>
+              <View style={styles.bannerBody}>
+                <Text style={[styles.bannerTitle, compact && styles.bannerTitleCompact, { color: banner.tone }]}>{banner.title}</Text>
+                <Text style={styles.bannerText}>{banner.text}</Text>
+              </View>
             </View>
-            <View style={styles.bannerBody}>
-              <Text style={[styles.bannerTitle, { color: banner.tone }]}>{banner.title}</Text>
-              <Text style={styles.bannerText}>{banner.text}</Text>
-              {a.neuro ? <Text style={styles.bannerText}>Examen neurologique : {NEURO_LABEL[a.neuro]}</Text> : null}
-            </View>
-            <View style={styles.bannerMeta}>
+            <View style={[styles.bannerMeta, { borderTopColor: `${banner.tone}40` }]}>
+              <Meta label="Examen" value={`${examLabel(a.exam_kind)} · ${formatDate(a.started_at ?? a.completed_at)}`} />
               <Meta label="Sport" value={sportLabel(a.patient.sport)} />
               <Meta label="Âge" value={a.patient.age !== null ? `≈ ${a.patient.age} ans` : '—'} />
-              {!isBaseline && (
-                <Meta
-                  label="Choc"
-                  value={a.injury_at ? `${formatInjury(a.injury_at)} · examen à ${sinceInjuryLabel(a.injury_at, a.started_at ?? a.completed_at ?? Date.now())}` : '—'}
-                />
-              )}
+              <Meta
+                label="Choc"
+                value={
+                  !isBaseline && a.injury_at
+                    ? `${formatInjury(a.injury_at)} · ${sinceInjuryLabel(a.injury_at, a.started_at ?? a.completed_at ?? Date.now())}`
+                    : '—'
+                }
+              />
+              <Meta label="Examen neurologique" value={a.neuro ? NEURO_LABEL[a.neuro] : '—'} />
             </View>
           </View>
           {a.notes ? (
@@ -325,14 +335,14 @@ export const Scat6ReportView = ({ navigation, route }: { navigation: any; route:
                 title={`Retour au sport · étape ${a.patient.status.step}/6`}
                 icon="walk-outline"
                 variant="secondary"
-                onPress={() => navigation.navigate('scat6-rts', { rtsId: a.patient.status.rts_id })}
+                onPress={() => openPatientScreen(navigation, 'scat6-rts', { rtsId: a.patient.status.rts_id })}
               />
             ) : null}
             <Scat6Button
               title="Fiche du patient"
               icon="person-outline"
               variant="secondary"
-              onPress={() => goUpToPatient(navigation, a.patient_id)}
+              onPress={() => openPatientScreen(navigation, 'scat6-patient', { patientId: a.patient_id })}
             />
             <Scat6Button
               title="Nouvel examen"
@@ -384,13 +394,18 @@ const styles = StyleSheet.create({
 
   /* ---- Décision ---- */
   banner: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
     gap: Spacings.md,
     borderRadius: 18,
     borderWidth: 2,
     padding: Spacings.lg,
+  },
+  bannerCompact: {
+    padding: Spacings.md,
+  },
+  bannerHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacings.md,
   },
   bannerIcon: {
     width: 52,
@@ -399,34 +414,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  bannerBody: {
+    flex: 1,
+    gap: 2,
+  },
   bannerTitle: {
     fontFamily: FONTS.title,
     fontSize: 22,
+  },
+  bannerTitleCompact: {
+    fontSize: 18,
+    lineHeight: 24,
   },
   bannerText: {
     fontFamily: FONTS.body,
     fontSize: 15,
     color: SCAT.text,
   },
-  // Texte et repères (sport, âge, choc) : les repères passent dessous quand la place manque.
-  bannerBody: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 220,
-  },
-  bannerCompact: {
-    padding: Spacings.md,
-  },
+  // Repères : grille qui passe à la ligne (5 colonnes sur écran large, 2 sur téléphone).
   bannerMeta: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     columnGap: Spacings.lg,
-    rowGap: Spacings.xs,
+    rowGap: Spacings.sm,
+    borderTopWidth: 1,
+    paddingTop: Spacings.md,
   },
-  // Une valeur longue (date et délai du choc) passe à la ligne au lieu de sortir de la bannière.
   meta: {
+    flexGrow: 1,
     flexShrink: 1,
-    maxWidth: '100%',
+    flexBasis: 130,
   },
   metaLabel: {
     fontFamily: FONTS.regular,
@@ -464,12 +481,14 @@ const styles = StyleSheet.create({
   cell: {
     gap: 6,
   },
+  // Marges gauche / droite : la valeur ne touche pas le bord de la carte (alignée sur les tableaux).
   line: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: Spacings.md,
-    paddingVertical: 4,
+    paddingVertical: 6,
+    paddingHorizontal: Spacings.xs,
     borderBottomWidth: 1,
     borderBottomColor: '#F0F3F7',
   },

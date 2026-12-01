@@ -311,7 +311,15 @@ export default function App({ navigation }) {
                     'scat6-rts': { path: 'reprise/:rtsId?', parse: { rtsId: Number, patientId: Number } },
                   },
                 },
-                'scat6-exams-tab': { path: 'examens', screens: { 'scat6-exams': '' } },
+                // Rapport / brouillon ouverts depuis Examens : dans la pile Examens (le retour y revient).
+                'scat6-exams-tab': {
+                  path: 'examens',
+                  screens: {
+                    'scat6-exams': '',
+                    'scat6-exam': { path: 'examen/:uuid?', parse: { patientId: Number } },
+                    'scat6-report': 'rapport/:uuid',
+                  },
+                },
                 'scat6-guide-tab': 'protocole',
               },
             },

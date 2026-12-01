@@ -20,7 +20,8 @@ import {
   Scat6AssessmentDetail,
 } from '../../../../services/v2/Scat6Service';
 import { showScat6Dialog, scat6Notify } from '../components/Scat6Dialog';
-import { Scat6Badge, Scat6Button, Scat6Empty, Scat6Header, Scat6Link, Scat6Loading } from '../components/Scat6UI';
+import { Scat6Badge, Scat6Button, Scat6Empty, Scat6Header, Scat6Link } from '../components/Scat6UI';
+import { Scat6PageSkeleton } from '../components/Scat6Skeleton';
 import { goUpToPatient, goUpToPatients, invalidateScat6, scat6ExamKey, scat6PatientKey, useHideScat6TabBar } from '../scat6Queries';
 import { formatTime } from '../scat6Format';
 import { SCAT, FONTS, WEB_SIDEBAR_WIDTH, useScat6Layout } from '../scat6Theme';
@@ -262,7 +263,7 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
   const patient = detail?.patient ?? patientQuery.data ?? null;
 
   if (!uuid) {
-    if (patientQuery.isLoading) return <Scat6Loading />;
+    if (patientQuery.isLoading) return <Scat6PageSkeleton variant="exam" />;
     if (!patientQuery.data) {
       return (
         <View style={styles.page}>
@@ -290,7 +291,7 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
   }
 
   if (!record) {
-    if (detailQuery.isLoading || detail?.status === 'completed') return <Scat6Loading />;
+    if (detailQuery.isLoading || detail?.status === 'completed') return <Scat6PageSkeleton variant="exam" />;
     return (
       <View style={styles.page}>
         <Scat6Header title="Examen" onBack={() => goUpToPatient(navigation, detail?.patient_id ?? patientId)} />

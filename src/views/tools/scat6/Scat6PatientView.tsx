@@ -20,12 +20,12 @@ import {
   Scat6Empty,
   Scat6Header,
   Scat6Link,
-  Scat6Loading,
   Scat6Notice,
   Scat6SectionTitle,
 } from './components/Scat6UI';
 import { EXAM_ICON } from './components/scat6Icons';
 import { Scat6Evolution } from './components/Scat6Evolution';
+import { Scat6PageSkeleton } from './components/Scat6Skeleton';
 import { goUpToPatients, invalidateScat6, scat6PatientKey } from './scat6Queries';
 import { formatDate, formatDateTime, relativeDay } from './scat6Format';
 import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, useScat6Layout, useScat6PagePadding } from './scat6Theme';
@@ -54,7 +54,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
   // Retour : toujours à la liste des patients.
   const back = () => goUpToPatients(navigation);
 
-  if (isLoading) return <Scat6Loading />;
+  if (isLoading) return <Scat6PageSkeleton variant="patient" />;
   if (isError || !patient) {
     return (
       <View style={styles.page}>
@@ -162,21 +162,36 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
 
   return (
     <View style={styles.page}>
+      {/* Téléphone : titre et sous-titre court (sport · année), « Modifier » en icône ; l'état passe dans la page. */}
       <Scat6Header
         title={patient.name}
-        subtitle={`${sportLabel(patient.sport)} · né·e en ${patient.birth_year}${patient.age !== null ? ` (≈ ${patient.age} ans)` : ''}`}
+        subtitle={
+          compact
+            ? `${sportLabel(patient.sport)} · ${patient.birth_year}`
+            : `${sportLabel(patient.sport)} · né·e en ${patient.birth_year}${patient.age !== null ? ` (≈ ${patient.age} ans)` : ''}`
+        }
         onBack={back}
         backLabel="Retour aux patients"
+        rightInline
         right={
-          <>
-            {status && <Scat6Badge label={status.label} tone={status.tone} />}
-            <Scat6Button title="Modifier" icon="create-outline" variant="light" small onPress={() => setEditing(true)} />
-          </>
+          compact ? (
+            <Scat6Button title="" accessibilityLabel="Modifier le patient" icon="create-outline" variant="light" small onPress={() => setEditing(true)} />
+          ) : (
+            <>
+              {status && <Scat6Badge label={status.label} tone={status.tone} />}
+              <Scat6Button title="Modifier" icon="create-outline" variant="light" small onPress={() => setEditing(true)} />
+            </>
+          )
         }
       />
 
-      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
+      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom} onRefresh={refetch}>
         <View style={styles.column}>
+          {compact && status ? (
+            <View style={styles.statusRow}>
+              <Scat6Badge label={status.label} tone={status.tone} icon="pulse" />
+            </View>
+          ) : null}
           {tooYoung && (
             <Scat6Notice tone="danger">
               Moins de 13 ans : le SCAT6 ne s’applique pas. Utilisez le Child SCAT6 (non disponible dans l’application).
@@ -185,7 +200,9 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
           {patient.notes ? <Scat6Notice>{patient.notes}</Scat6Notice> : null}
 
           {/* ---- Commencer ---- */}
-          <Scat6SectionTitle title="Nouvel examen" hint="Au calme, après repos · 10 à 15 minutes · chronomètre, ruban de 3 m et mousse (facultative)." />
+          {!compact && (
+            <Scat6SectionTitle title="Nouvel examen" hint="Au calme, après repos · 10 à 15 minutes · chronomètre, ruban de 3 m et mousse (facultative)." />
+          )}
           {/* 4 cartes sur une ligne si la place le permet, sinon 2 × 2 (jamais 3 + 1). */}
           <View style={styles.kinds} onLayout={(e) => setKindsWidth(e.nativeEvent.layout.width)}>
             {EXAM_KINDS.map((k) => (
@@ -223,6 +240,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
           {/* ---- Suivis de reprise terminés ---- */}
           {patient.rts.some((r) => r.status !== 'active') && (
             <>
+              <View style={styles.sectionGap} />
               <Scat6SectionTitle title="Suivis de reprise" />
               <View style={styles.table}>
                 {patient.rts
@@ -253,6 +271,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
           {/* ---- Brouillons ---- */}
           {drafts.length > 0 && (
             <>
+              <View style={styles.sectionGap} />
               <Scat6SectionTitle title="En cours" hint="Enregistrés automatiquement : reprenez là où vous vous êtes arrêté." />
               {drafts.map((a) => (
                 <View key={a.uuid} style={[styles.draft, compact && styles.draftCompact]}>
@@ -282,6 +301,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
           <Scat6Evolution assessments={patient.assessments} onOpen={(uuid) => navigation.navigate('scat6-report', { uuid })} />
 
           {/* ---- Historique ---- */}
+          <View style={styles.sectionGap} />
           <Scat6SectionTitle title="Historique" hint={done.length ? `${done.length} examen(s) signé(s)` : null} />
           {done.length === 0 ? (
             <Scat6Card>
@@ -342,15 +362,15 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                         {formatScore(a.summary?.cognitive_total ?? null, 50)} · mBESS {formatScore(a.summary?.mbess ?? null, 30)}
                       </Text>
                     </View>
+                    {/* Sans en-têtes de colonnes : le libellé dit ce qu'il signifie (« Commotion », et non « Oui »). */}
                     {a.exam_kind === 'baseline' ? (
                       <Scat6Badge label="Baseline" tone="success" />
                     ) : a.diagnosis ? (
                       <Scat6Badge
-                        label={DIAGNOSIS_LABEL[a.diagnosis]}
+                        label={DIAGNOSIS_SHORT[a.diagnosis]}
                         tone={a.diagnosis === 'oui' ? 'danger' : a.diagnosis === 'differe' ? 'warning' : 'neutral'}
                       />
                     ) : null}
-                    <Ionicons name="chevron-forward" size={18} color={SCAT.blue} />
                   </Pressable>
                 ) : (
                 <Pressable
@@ -451,6 +471,13 @@ const localDay = (iso: string | null | undefined) => {
 /** Carte 3D d'un type d'examen (comme les cartes Outils). */
 export const HISTORY_PAGE = 10;
 
+/** Diagnostic en clair (téléphone : pas d'en-tête « Commotion » au-dessus de la colonne). */
+const DIAGNOSIS_SHORT: Record<string, string> = {
+  oui: 'Commotion',
+  non: 'Pas de commotion',
+  differe: 'Diagnostic différé',
+};
+
 const PagerButton: React.FC<{
   label: string;
   text?: string;
@@ -496,12 +523,15 @@ const KindCard: React.FC<{
   disabled?: boolean;
   onPress: () => void;
 }> = ({ width, tone = 'exam', icon, title, hint, recommended, recommendedLabel = 'Recommandé', disabled, onPress }) => (
+  /*
+   * 3D comme les boutons : la tranche est un fond foncé sous la face (padding bas), et non un
+   * borderBottom arrondi, mal dessiné sur iOS / Android (bords amincis aux coins).
+   */
   <Pressable
-    style={({ hovered, pressed }: any) => [
+    style={({ pressed }: any) => [
       styles.kind,
-      { backgroundColor: KIND_TONES[tone].bg, borderBottomColor: KIND_TONES[tone].dark },
+      { backgroundColor: KIND_TONES[tone].dark },
       width ? { width, flexGrow: 0, flexBasis: 'auto' } : null,
-      hovered && !disabled && { backgroundColor: KIND_TONES[tone].hover },
       pressed && !disabled && styles.kindPressed,
       disabled && styles.kindDisabled,
     ]}
@@ -509,15 +539,19 @@ const KindCard: React.FC<{
     accessibilityRole="button"
     accessibilityLabel={`Commencer : ${title}`}
   >
-    {/* Icône en haut, puis titre et sous-titre. */}
-    <View style={styles.kindIcon}>
-      <Ionicons name={icon} size={24} color={SCAT.card} />
-    </View>
-    <View style={styles.kindTitleRow}>
-      <Text style={styles.kindTitle}>{title}</Text>
-      {recommended && <Scat6Badge label={recommendedLabel} tone="warning" icon="star" />}
-    </View>
-    <Text style={styles.kindHint}>{hint}</Text>
+    {({ hovered }: any) => (
+      <View style={[styles.kindFace, { backgroundColor: hovered && !disabled ? KIND_TONES[tone].hover : KIND_TONES[tone].bg }]}>
+        {/* Icône en haut, puis titre et sous-titre. */}
+        <View style={styles.kindIcon}>
+          <Ionicons name={icon} size={24} color={SCAT.card} />
+        </View>
+        <View style={styles.kindTitleRow}>
+          <Text style={styles.kindTitle}>{title}</Text>
+          {recommended && <Scat6Badge label={recommendedLabel} tone="warning" icon="star" />}
+        </View>
+        <Text style={styles.kindHint}>{hint}</Text>
+      </View>
+    )}
   </Pressable>
 );
 
@@ -571,21 +605,24 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Spacings.md,
   },
+  // Tranche (fond foncé) : 6 px visibles sous la face ; enfoncée : 2 px et la carte descend de 4 px.
   kind: {
     flexGrow: 1,
     flexBasis: 200,
+    borderRadius: 18,
+    paddingBottom: 6,
+  },
+  kindPressed: {
+    paddingBottom: 2,
+    marginTop: 4,
+  },
+  kindFace: {
+    flex: 1,
     flexDirection: 'column',
     alignItems: 'flex-start',
     gap: Spacings.xs,
-    backgroundColor: SCAT.blue,
     borderRadius: 18,
-    borderBottomWidth: 6,
-    borderBottomColor: SCAT.blueDark,
     padding: Spacings.md,
-  },
-  kindPressed: {
-    borderBottomWidth: 2,
-    marginTop: 4,
   },
   kindDisabled: {
     opacity: 0.45,
@@ -656,6 +693,13 @@ const styles = StyleSheet.create({
   },
 
   /* ---- Historique ---- */
+  statusRow: {
+    flexDirection: 'row',
+  },
+  // Espace au-dessus des titres de section (Suivis de reprise, En cours, Historique).
+  sectionGap: {
+    height: Spacings.sm,
+  },
   trCompact: {
     gap: Spacings.sm,
     paddingVertical: 10,

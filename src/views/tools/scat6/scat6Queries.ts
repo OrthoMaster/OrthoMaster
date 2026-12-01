@@ -40,16 +40,30 @@ export const openInPatients = (
 };
 
 /*
- * Retour = remonter d'un niveau dans l'espace (Patients › Patient › examen / rapport / reprise),
- * jamais « l'écran d'avant » de l'historique : un rapport ouvert depuis l'onglet Examens, ou
- * après un re-test lancé depuis un autre rapport, revient toujours à la fiche de son patient.
+ * Retour = remonter d'un niveau dans la pile de l'onglet, jamais « l'écran d'avant » de l'historique.
+ *  - Onglet Patients (Patients › Patient › examen / rapport / reprise) : retour à la fiche du patient,
+ *    même après un re-test lancé depuis un autre rapport.
+ *  - Onglet Examens (Examens › rapport / brouillon) : retour à la liste des examens.
  * popTo revient à l'écran s'il est dans la pile (en dépilant ce qui est au-dessus), sinon il le met
  * à la place de l'écran courant.
  */
 
-/** Remonter à la liste des patients. */
-export const goUpToPatients = (navigation: any) => navigation.popTo('scat6-patients');
+/** L'écran est-il dans la pile Patients (et non dans celle de l'onglet Examens) ? */
+const inPatientsStack = (navigation: any) => !!navigation.getState?.()?.routeNames?.includes('scat6-patient');
 
-/** Remonter à la fiche du patient (la liste si le patient n'est pas encore connu). */
-export const goUpToPatient = (navigation: any, patientId: number | null | undefined) =>
-  patientId ? navigation.popTo('scat6-patient', { patientId }) : goUpToPatients(navigation);
+/** Remonter à la liste des patients (ou des examens dans l'onglet Examens). */
+export const goUpToPatients = (navigation: any) =>
+  inPatientsStack(navigation) ? navigation.popTo('scat6-patients') : navigation.popTo('scat6-exams');
+
+/** Remonter à la fiche du patient (la liste si le patient n'est pas encore connu ; onglet Examens : sa liste). */
+export const goUpToPatient = (navigation: any, patientId: number | null | undefined) => {
+  if (!inPatientsStack(navigation)) return navigation.popTo('scat6-exams');
+  return patientId ? navigation.popTo('scat6-patient', { patientId }) : goUpToPatients(navigation);
+};
+
+/** Fiche du patient ou suivi de reprise : dans la pile courante, ou dans l'onglet Patients depuis Examens. */
+export const openPatientScreen = (navigation: any, screen: 'scat6-patient' | 'scat6-rts', params: object) => {
+  if (!inPatientsStack(navigation)) return openInPatients(navigation, screen, params);
+  // Fiche déjà dans la pile : on y revient (popTo) plutôt que d'en empiler une deuxième.
+  return screen === 'scat6-patient' ? navigation.popTo(screen, params) : navigation.navigate(screen, params);
+};

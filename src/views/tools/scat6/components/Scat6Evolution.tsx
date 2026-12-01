@@ -9,7 +9,7 @@ import { COMPARE_DOMAINS, formatScore } from '../../../../scat6/core/scoring';
 import { examLabel } from '../../../../scat6/core/content';
 import type { Scat6Summary } from '../../../../scat6/core/types';
 import type { Scat6AssessmentRow } from '../../../../services/v2/Scat6Service';
-import { SCAT, FONTS } from '../scat6Theme';
+import { SCAT, FONTS, useScat6Layout } from '../scat6Theme';
 import { Scat6SectionTitle } from './Scat6UI';
 
 /** Domaines suivis dans les graphiques (un graphique par domaine : jamais deux échelles). */
@@ -58,6 +58,7 @@ export const Scat6Evolution: React.FC<{
   onOpen: (uuid: string) => void;
 }> = ({ assessments, onOpen }) => {
   const [range, setRange] = useState<number | null>(DEFAULT_RANGE);
+  const { compact } = useScat6Layout();
   const [gridWidth, setGridWidth] = useState(0);
 
   const { exams, baselines, episodes } = useMemo(() => {
@@ -107,7 +108,12 @@ export const Scat6Evolution: React.FC<{
         <View style={styles.headTitle}>
           <Scat6SectionTitle
             title="Évolution"
-            hint={`${shown.length < total ? `${shown.length} derniers examens sur ${total}` : `${total} examen(s)`} · pointillés verts : baseline de référence (valeur en vert sur l’axe) · survolez ou touchez un point pour le détail`}
+            hint={
+              // Téléphone : le nombre d'examens seulement.
+              compact
+                ? `${shown.length < total ? `${shown.length} derniers sur ${total}` : total} examen${total > 1 ? 's' : ''}`
+                : `${shown.length < total ? `${shown.length} derniers examens sur ${total}` : `${total} examen(s)`} · pointillés verts : baseline de référence (valeur en vert sur l’axe) · survolez ou touchez un point pour le détail`
+            }
           />
         </View>
         <RangeFilter range={range} total={total} onChange={setRange} />
@@ -380,8 +386,10 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  // Espace au-dessus du titre, comme les autres sections de la fiche.
   wrap: {
     gap: Spacings.sm,
+    marginTop: Spacings.sm,
   },
   // Le filtre passe sous le titre quand la place manque (téléphone).
   head: {

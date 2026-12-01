@@ -8,7 +8,8 @@ import { DIAGNOSIS_LABEL, examLabel, sportLabel } from '../../../scat6/core/cont
 import { PatientStatusCode, patientStatusLabel } from '../../../scat6/core/rts';
 import { getScat6Patients, Scat6Patient } from '../../../services/v2/Scat6Service';
 import { Scat6PatientForm } from './components/Scat6PatientForm';
-import { Scat6Badge, Scat6Button, Scat6Choice, Scat6Empty, Scat6Header, Scat6Loading, Scat6Notice } from './components/Scat6UI';
+import { Scat6Badge, Scat6Button, Scat6Choice, Scat6Empty, Scat6Header, Scat6Notice, Scat6PillBar } from './components/Scat6UI';
+import { Scat6PatientsSkeleton } from './components/Scat6Skeleton';
 import { SPORT_ICON } from './components/scat6Icons';
 import { SCAT6_PATIENTS_KEY, invalidateScat6 } from './scat6Queries';
 import { initials, relativeDay } from './scat6Format';
@@ -21,6 +22,7 @@ import { Scat6ScrollView } from './components/Scat6ScrollView';
  */
 export const Scat6PatientsView = ({ navigation }: { navigation: any }) => {
   const { pagePadding, arrowBottom } = useScat6PagePadding();
+  const { compact } = useScat6Layout();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
@@ -63,14 +65,24 @@ export const Scat6PatientsView = ({ navigation }: { navigation: any }) => {
     <View style={styles.page}>
       <Scat6Header
         title="SCAT6"
-        subtitle="Évaluation de la commotion cérébrale du sportif · vos patients"
-        right={<Scat6Button title="Nouveau patient" icon="person-add-outline" variant="light" small onPress={() => setCreating(true)} />}
+        subtitle="Vos patients"
+        rightInline
+        right={
+          <Scat6Button
+            title={compact ? '' : 'Nouveau patient'}
+            accessibilityLabel="Nouveau patient"
+            icon="person-add-outline"
+            variant="light"
+            small
+            onPress={() => setCreating(true)}
+          />
+        }
       />
 
-      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
+      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom} onRefresh={refetch}>
         <View style={styles.column}>
           {isLoading ? (
-            <Scat6Loading />
+            <Scat6PatientsSkeleton />
           ) : isError ? (
             <Scat6Empty
               icon="cloud-offline-outline"
@@ -119,7 +131,7 @@ export const Scat6PatientsView = ({ navigation }: { navigation: any }) => {
                 ) : null}
               </View>
 
-              <View style={styles.filters}>
+              <Scat6PillBar>
                 {(
                   [
                     ['all', 'Tous'],
@@ -139,7 +151,7 @@ export const Scat6PatientsView = ({ navigation }: { navigation: any }) => {
                       onPress={() => setStatusFilter(key)}
                     />
                   ))}
-              </View>
+              </Scat6PillBar>
 
               {filtered.length === 0 ? (
                 <Scat6Notice>Aucun patient pour ce filtre{search ? ` et la recherche « ${search} »` : ''}.</Scat6Notice>
@@ -178,10 +190,12 @@ const Stat: React.FC<{ icon: keyof typeof Ionicons.glyphMap; value: number; labe
   // Téléphone : 3 tuiles côte à côte (chiffre au-dessus du libellé), sans icône.
   const { compact } = useScat6Layout();
   if (compact) {
+    // Tuile teintée (bordure et fond de la couleur du chiffre) : visible sur le fond clair de la page.
+    const ink = tone === 'draft' ? '#8A4B00' : tone === 'warning' ? '#6B4300' : SCAT.blueInk;
     return (
-      <View style={[styles.stat, styles.statCompact]}>
-        <Text style={[styles.statValue, { color }]}>{value}</Text>
-        <Text style={[styles.statLabel, styles.statLabelCompact]}>{label}</Text>
+      <View style={[styles.stat, styles.statCompact, { borderColor: color, backgroundColor: `${color}1A` }]}>
+        <Text style={[styles.statValue, { color: ink }]}>{value}</Text>
+        <Text style={[styles.statLabel, styles.statLabelCompact, { color: ink }]}>{label}</Text>
       </View>
     );
   }
@@ -293,6 +307,7 @@ const styles = StyleSheet.create({
   },
   statCompact: {
     flexBasis: 0,
+    borderWidth: 1.5,
     flexDirection: 'column',
     gap: 0,
     paddingHorizontal: Spacings.xs,

@@ -75,7 +75,7 @@ export const Scat6RtsMoveModal: React.FC<Props> = ({ action, state, ctx, saving,
   const backTo = from >= RTS_RESOLUTION_STEP ? 3 : from;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       {/* iOS : la fenêtre remonte au-dessus du clavier (Android : redimensionnement par le système). */}
       <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Fermer" />

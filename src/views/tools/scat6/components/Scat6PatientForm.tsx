@@ -12,7 +12,7 @@ import {
   deleteScat6Patient,
   updateScat6Patient,
 } from '../../../../services/v2/Scat6Service';
-import { SCAT, FONTS } from '../scat6Theme';
+import { SCAT, FONTS, useScat6Layout } from '../scat6Theme';
 import { scat6Confirm } from './Scat6Dialog';
 import { SPORT_ICON } from './scat6Icons';
 import { Scat6Button, Scat6Choice, Scat6Field, Scat6Link, Scat6Notice } from './Scat6UI';
@@ -37,6 +37,7 @@ export const Scat6PatientForm: React.FC<Props> = ({ visible, patient, onClose, o
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { compact } = useScat6Layout();
   const [tried, setTried] = useState(false);
 
   useEffect(() => {
@@ -95,9 +96,10 @@ export const Scat6PatientForm: React.FC<Props> = ({ visible, patient, onClose, o
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    // Pas de statusBarTranslucent ici : sur Android il empêche la fenêtre de se redimensionner au-dessus du clavier.
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       {/* iOS : la fenêtre remonte au-dessus du clavier (Android : redimensionnement par le système). */}
-      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={[styles.overlay, compact && styles.overlayCompact]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Fermer" />
         <View style={styles.box}>
           <View style={styles.head}>
@@ -110,7 +112,7 @@ export const Scat6PatientForm: React.FC<Props> = ({ visible, patient, onClose, o
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.body}>
+          <ScrollView contentContainerStyle={[styles.body, compact && styles.bodyCompact]} keyboardShouldPersistTaps="handled">
             <Scat6Notice>
               Données anonymisées : un nom libre (initiales, surnom, code de dossier…) et l’année de naissance suffisent.
             </Scat6Notice>
@@ -170,11 +172,18 @@ export const Scat6PatientForm: React.FC<Props> = ({ visible, patient, onClose, o
             {error ? <Scat6Notice tone="danger">{error}</Scat6Notice> : null}
           </ScrollView>
 
-          <View style={styles.foot}>
-            {patient ? <Scat6Link title="Supprimer le patient" icon="trash-outline" danger onPress={remove} /> : <View />}
-            <View style={styles.footButtons}>
-              <Scat6Button title="Annuler" variant="secondary" onPress={onClose} />
-              <Scat6Button title={patient ? 'Enregistrer' : 'Créer le patient'} icon="checkmark" loading={saving} onPress={save} />
+          {/* Téléphone : « Supprimer » au-dessus, Annuler et Créer se partagent la largeur, mêmes marges que le contenu. */}
+          <View style={[styles.foot, compact && styles.footCompact]}>
+            {patient ? <Scat6Link title="Supprimer le patient" icon="trash-outline" danger onPress={remove} /> : compact ? null : <View />}
+            <View style={[styles.footButtons, compact && styles.footButtonsCompact]}>
+              <Scat6Button title="Annuler" variant="secondary" onPress={onClose} style={compact ? styles.footButton : null} />
+              <Scat6Button
+                title={patient ? 'Enregistrer' : 'Créer le patient'}
+                icon="checkmark"
+                loading={saving}
+                onPress={save}
+                style={compact ? styles.footButton : null}
+              />
             </View>
           </View>
         </View>
@@ -190,6 +199,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: Spacings.lg,
+  },
+  overlayCompact: {
+    padding: Spacings.md,
   },
   box: {
     width: '100%',
@@ -259,5 +271,20 @@ const styles = StyleSheet.create({
   footButtons: {
     flexDirection: 'row',
     gap: Spacings.xs,
+  },
+  footCompact: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    paddingHorizontal: Spacings.md,
+    paddingBottom: Spacings.md,
+  },
+  footButtonsCompact: {
+    gap: Spacings.sm,
+  },
+  footButton: {
+    flex: 1,
+  },
+  bodyCompact: {
+    padding: Spacings.md,
   },
 });

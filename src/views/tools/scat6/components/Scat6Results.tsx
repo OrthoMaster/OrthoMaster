@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
   },
   compactRow: {
     paddingVertical: 8,
-    paddingHorizontal: Spacings.sm,
+    paddingHorizontal: Spacings.md,
     gap: 4,
   },
   compactHead: {

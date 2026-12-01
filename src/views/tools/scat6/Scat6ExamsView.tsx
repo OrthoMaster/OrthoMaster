@@ -7,9 +7,10 @@ import Spacings from '../../../../constants/Spacings';
 import { DIAGNOSIS_LABEL, STEP_INFO, examLabel } from '../../../scat6/core/content';
 import { formatScore } from '../../../scat6/core/scoring';
 import { getScat6Assessments, Scat6AssessmentRow } from '../../../services/v2/Scat6Service';
-import { Scat6Badge, Scat6Button, Scat6Choice, Scat6Empty, Scat6Header, Scat6Loading, Scat6SectionTitle } from './components/Scat6UI';
+import { Scat6Badge, Scat6Button, Scat6Choice, Scat6Empty, Scat6Header, Scat6PillBar, Scat6SectionTitle } from './components/Scat6UI';
+import { Scat6ListSkeleton } from './components/Scat6Skeleton';
 import { EXAM_ICON } from './components/scat6Icons';
-import { SCAT6_EXAMS_KEY, openInPatients } from './scat6Queries';
+import { SCAT6_EXAMS_KEY } from './scat6Queries';
 import { formatDate, relativeDay } from './scat6Format';
 import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, useScat6Layout, useScat6PagePadding } from './scat6Theme';
 import { Scat6ScrollView } from './components/Scat6ScrollView';
@@ -30,15 +31,16 @@ export const Scat6ExamsView = ({ navigation }: { navigation: any }) => {
   const signed = rows.filter((a) => a.status === 'completed');
 
   const open = (a: Scat6AssessmentRow) =>
-    openInPatients(navigation, a.status === 'draft' ? 'scat6-exam' : 'scat6-report', { uuid: a.uuid });
+    // Dans la pile Examens : le retour revient à cette liste.
+    navigation.navigate(a.status === 'draft' ? 'scat6-exam' : 'scat6-report', { uuid: a.uuid });
 
   return (
     <View style={styles.page}>
       <Scat6Header title="Examens" subtitle="Brouillons à reprendre et examens signés" />
-      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
+      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom} onRefresh={refetch}>
         <View style={styles.column}>
           {isLoading ? (
-            <Scat6Loading />
+            <Scat6ListSkeleton rows={6} />
           ) : isError ? (
             <Scat6Empty
               icon="cloud-offline-outline"
@@ -54,7 +56,7 @@ export const Scat6ExamsView = ({ navigation }: { navigation: any }) => {
             />
           ) : (
             <>
-              <View style={styles.filters}>
+              <Scat6PillBar>
                 {(
                   [
                     ['all', 'Tous'],
@@ -65,7 +67,7 @@ export const Scat6ExamsView = ({ navigation }: { navigation: any }) => {
                 ).map(([key, label]) => (
                   <Scat6Choice key={key} label={label} selected={filter === key} onPress={() => setFilter(key)} />
                 ))}
-              </View>
+              </Scat6PillBar>
 
               {drafts.length > 0 && (
                 <>

@@ -37,10 +37,10 @@ import {
   Scat6Field,
   Scat6Header,
   Scat6Link,
-  Scat6Loading,
   Scat6Notice,
   Scat6SectionTitle,
 } from '../components/Scat6UI';
+import { Scat6PageSkeleton } from '../components/Scat6Skeleton';
 import { goUpToPatient, invalidateScat6, scat6PatientKey } from '../scat6Queries';
 import { formatDate } from '../scat6Format';
 import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, WEB_SIDEBAR_WIDTH, useScat6PagePadding } from '../scat6Theme';
@@ -180,7 +180,10 @@ export const Scat6RtsView = ({ navigation, route }: { navigation: any; route: an
 
   /* ---- Rendu ---- */
 
-  if ((rtsId && rtsQuery.isLoading) || patientQuery.isLoading) return <Scat6Loading />;
+  if ((rtsId && rtsQuery.isLoading) || patientQuery.isLoading) return <Scat6PageSkeleton variant="rts" />;
+
+  // Tirer pour recharger : le suivi et la fiche du patient (examens depuis le choc).
+  const reload = () => Promise.all([rtsId ? rtsQuery.refetch() : null, patientQuery.refetch()]);
   if (!patient || (rtsId && !rts)) {
     return (
       <View style={styles.page}>
@@ -199,7 +202,7 @@ export const Scat6RtsView = ({ navigation, route }: { navigation: any; route: an
     return (
       <View style={styles.page}>
         {header(`${sportLabel(patient.sport)} · né·e en ${patient.birth_year}`)}
-        <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
+        <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom} onRefresh={reload}>
           <View style={[styles.column, { maxWidth: 720 }]}>
             <Scat6Card>
               <Scat6SectionTitle title="Ouvrir le suivi de reprise" hint="Protocole en 6 étapes, au moins 24 h par étape (consensus d’Amsterdam 2022)." />
@@ -385,7 +388,7 @@ export const Scat6RtsView = ({ navigation, route }: { navigation: any; route: an
           tone={finished ? 'success' : closed ? 'neutral' : 'warning'}
         />
       )}
-      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
+      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom} onRefresh={reload}>
         <View style={[styles.column, twoColumns && styles.row]}>
           {timeline}
           {side}

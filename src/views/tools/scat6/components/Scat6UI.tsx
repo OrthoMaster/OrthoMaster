@@ -3,6 +3,7 @@ import {
   View,
   Text,
   Pressable,
+  ScrollView,
   Animated,
   TextInput,
   StyleSheet,
@@ -232,6 +233,26 @@ export const Scat6Choice: React.FC<ChoiceProps> = ({ label, selected, onPress, t
         {label}
       </Text>
     </Pressable>
+  );
+};
+
+/**
+ * Rangée de pastilles de filtre. Écran large : passage à la ligne. Téléphone : une seule ligne
+ * qui défile horizontalement (les filtres ne repoussent pas la liste vers le bas).
+ */
+export const Scat6PillBar: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { compact } = useScat6Layout();
+  if (!compact) return <View style={styles.pills}>{children}</View>;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.pillsScroll}
+      style={styles.pillsScrollView}
+      keyboardShouldPersistTaps="handled"
+    >
+      {children}
+    </ScrollView>
   );
 };
 
@@ -555,6 +576,20 @@ const styles = StyleSheet.create({
     borderColor: SCAT.line,
     padding: Spacings.lg,
     gap: Spacings.md,
+  },
+  pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacings.xs,
+  },
+  // Pleine largeur de l'écran (sous les marges de la page), le défilement va jusqu'au bord.
+  pillsScrollView: {
+    marginHorizontal: -Spacings.md,
+    flexGrow: 0,
+  },
+  pillsScroll: {
+    gap: Spacings.xs,
+    paddingHorizontal: Spacings.md,
   },
   cardCompact: {
     padding: Spacings.md,

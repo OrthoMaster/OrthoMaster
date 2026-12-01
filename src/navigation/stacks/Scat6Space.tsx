@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect } from 'react';
-import { View, StyleSheet, Platform, StatusBar } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, StyleSheet, Platform, StatusBar, Keyboard } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
@@ -17,7 +17,8 @@ import { Scat6ReportView } from '../../views/tools/scat6/Scat6ReportView';
 import { Scat6ExamView } from '../../views/tools/scat6/exam/Scat6ExamView';
 import { Scat6RtsView } from '../../views/tools/scat6/rts/Scat6RtsView';
 import { Scat6DialogHost } from '../../views/tools/scat6/components/Scat6Dialog';
-import { Scat6Empty, Scat6Loading, Scat6Button } from '../../views/tools/scat6/components/Scat6UI';
+import { Scat6Empty, Scat6Button } from '../../views/tools/scat6/components/Scat6UI';
+import { Scat6PageSkeleton } from '../../views/tools/scat6/components/Scat6Skeleton';
 import { SCAT } from '../../views/tools/scat6/scat6Theme';
 import { getScat6Assessments } from '../../services/v2/Scat6Service';
 import { SCAT6_EXAMS_KEY } from '../../views/tools/scat6/scat6Queries';
@@ -46,6 +47,9 @@ const PatientsStack = () => (
 const ExamsStack = () => (
   <ExamsStackNav.Navigator id={'scat6-exams-stack' as undefined} screenOptions={{ headerShown: false }}>
     <ExamsStackNav.Screen name="scat6-exams" component={Scat6ExamsView} options={{ title: 'Examens' }} />
+    {/* Ouverts depuis la liste : le retour revient aux Examens (et non à la fiche du patient). */}
+    <ExamsStackNav.Screen name="scat6-exam" component={Scat6ExamView} options={{ title: 'Examen SCAT6' }} />
+    <ExamsStackNav.Screen name="scat6-report" component={Scat6ReportView} options={{ title: 'Rapport SCAT6' }} />
   </ExamsStackNav.Navigator>
 );
 
@@ -84,12 +88,25 @@ export const Scat6Space = ({ navigation }: { navigation: any }) => {
     }, [navigation])
   );
 
+  // Mobile : barre flottante masquée tant que le clavier est ouvert (sinon, Android la remonte au-dessus
+  // du clavier, par-dessus le champ en cours de saisie).
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
   useEffect(() => {
     // Sans compte médecin, l'outil n'existe pas : retour aux Outils (lien direct d'un compte étudiant).
     if (!isLoading && user && !isDoctor) exit();
   }, [isLoading, user, isDoctor]);
 
-  if (isLoading || !user) return <Scat6Loading />;
+  if (isLoading || !user) return <Scat6PageSkeleton variant="space" />;
   if (!isDoctor) {
     return (
       <View style={styles.page}>
@@ -114,7 +131,7 @@ export const Scat6Space = ({ navigation }: { navigation: any }) => {
         id={'scat6-tabs' as undefined}
         initialRouteName="scat6-patients-tab"
         backBehavior="none"
-        tabBar={(props) => <FloatingTabBar {...props} onExit={exit} exitLabel="Retour aux outils" />}
+        tabBar={(props) => (keyboardOpen ? null : <FloatingTabBar {...props} onExit={exit} exitLabel="Retour aux outils" />)}
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: SCAT.page } } as any}
       >
         <Scat6Tab.Screen
