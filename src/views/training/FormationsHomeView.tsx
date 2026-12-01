@@ -346,7 +346,8 @@ export const FormationsHomeView = ({ navigation }) => {
   // Web : largeur utile mesurée ; deux cartes par ligne quand deux cartes assez larges y tiennent.
   const [bodyWidth, setBodyWidth] = useState(0);
   const usable = bodyWidth - Spacings.lg * 2;
-  const twoUp = IS_WEB && usable >= WEB_TWO_UP_CARD_MIN * 2 + Spacings.lg;
+  // Seulement avec 3 cartes (Tutorat activé) : à 2 cartes, une colonne centrée (pas de ligne à moitié vide).
+  const twoUp = IS_WEB && bookingEnabled && usable >= WEB_TWO_UP_CARD_MIN * 2 + Spacings.lg;
   const cardStyle = !IS_WEB
     ? null
     : twoUp
