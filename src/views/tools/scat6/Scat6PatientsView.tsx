@@ -12,7 +12,7 @@ import { Scat6Badge, Scat6Button, Scat6Choice, Scat6Empty, Scat6Header, Scat6Loa
 import { SPORT_ICON } from './components/scat6Icons';
 import { SCAT6_PATIENTS_KEY, invalidateScat6 } from './scat6Queries';
 import { initials, relativeDay } from './scat6Format';
-import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE } from './scat6Theme';
+import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, IS_WEB, useScat6Layout, useScat6PagePadding } from './scat6Theme';
 import { Scat6ScrollView } from './components/Scat6ScrollView';
 
 /**
@@ -20,6 +20,7 @@ import { Scat6ScrollView } from './components/Scat6ScrollView';
  * Recherche instantanée sur le nom ; « Nouveau patient » ouvre le formulaire par-dessus la page.
  */
 export const Scat6PatientsView = ({ navigation }: { navigation: any }) => {
+  const { pagePadding, arrowBottom } = useScat6PagePadding();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
@@ -66,7 +67,7 @@ export const Scat6PatientsView = ({ navigation }: { navigation: any }) => {
         right={<Scat6Button title="Nouveau patient" icon="person-add-outline" variant="light" small onPress={() => setCreating(true)} />}
       />
 
-      <Scat6ScrollView contentContainerStyle={styles.scroll}>
+      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
         <View style={styles.column}>
           {isLoading ? (
             <Scat6Loading />
@@ -174,6 +175,16 @@ const Stat: React.FC<{ icon: keyof typeof Ionicons.glyphMap; value: number; labe
   tone,
 }) => {
   const color = tone === 'draft' ? SCAT.draft : tone === 'warning' ? SCAT.warning : SCAT.blue;
+  // Téléphone : 3 tuiles côte à côte (chiffre au-dessus du libellé), sans icône.
+  const { compact } = useScat6Layout();
+  if (compact) {
+    return (
+      <View style={[styles.stat, styles.statCompact]}>
+        <Text style={[styles.statValue, { color }]}>{value}</Text>
+        <Text style={[styles.statLabel, styles.statLabelCompact]}>{label}</Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.stat}>
       <View style={[styles.statIcon, { backgroundColor: `${color}1F` }]}>
@@ -280,6 +291,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  statCompact: {
+    flexBasis: 0,
+    flexDirection: 'column',
+    gap: 0,
+    paddingHorizontal: Spacings.xs,
+  },
+  statLabelCompact: {
+    fontSize: 12,
+    textAlign: 'center',
+  },
   statValue: {
     fontFamily: FONTS.title,
     fontSize: 24,
@@ -309,7 +330,8 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.body,
     fontSize: 16,
     color: SCAT.text,
-    outlineStyle: 'none',
+    // Web : pas de contour de focus du navigateur (le cadre de la recherche suffit). Mobile : sans objet.
+    ...(IS_WEB ? { outlineStyle: 'none' } : null),
   } as any,
 
   /* ---- Cartes ---- */
@@ -321,6 +343,7 @@ const styles = StyleSheet.create({
   card: {
     flexGrow: 1,
     flexBasis: 340,
+    flexShrink: 1,
     maxWidth: '100%',
     backgroundColor: SCAT.card,
     borderRadius: 18,

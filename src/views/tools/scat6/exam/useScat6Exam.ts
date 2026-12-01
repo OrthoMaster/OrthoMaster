@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import type { ExamKind, Scat6Data, Scat6Step, Scat6Tests } from '../../../../scat6/core/types';
 import { saveScat6Draft, Scat6Error } from '../../../../services/v2/Scat6Service';
@@ -166,6 +166,19 @@ export const useScat6Exam = (initial: ExamRecord | null, onLocked: () => void) =
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, []);
+
+  // Mobile : application mise en arrière-plan (appel, verrouillage…) : la saisie en attente part tout de suite.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active' && dirty.current) {
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = null;
+        send();
+      }
+    });
+    return () => sub.remove();
+  }, [send]);
 
   // En quittant l'écran : dernier envoi.
   useEffect(

@@ -28,7 +28,7 @@ import { EXAM_ICON } from './components/scat6Icons';
 import { Scat6Evolution } from './components/Scat6Evolution';
 import { goUpToPatients, invalidateScat6, scat6PatientKey } from './scat6Queries';
 import { formatDate, formatDateTime, relativeDay } from './scat6Format';
-import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE } from './scat6Theme';
+import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, useScat6Layout, useScat6PagePadding } from './scat6Theme';
 import { Scat6ScrollView } from './components/Scat6ScrollView';
 
 /**
@@ -36,10 +36,12 @@ import { Scat6ScrollView } from './components/Scat6ScrollView';
  * GET /scat/patients/{id}
  */
 export const Scat6PatientView = ({ navigation, route }: { navigation: any; route: any }) => {
+  const { pagePadding, arrowBottom } = useScat6PagePadding();
   const patientId = Number(route.params?.patientId);
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [kindsWidth, setKindsWidth] = useState(0);
+  const { compact } = useScat6Layout();
   // Historique : 10 examens par page (du plus récent au plus ancien).
   const [page, setPage] = useState(0);
 
@@ -173,7 +175,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
         }
       />
 
-      <Scat6ScrollView contentContainerStyle={styles.scroll}>
+      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
         <View style={styles.column}>
           {tooYoung && (
             <Scat6Notice tone="danger">
@@ -253,11 +255,11 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
             <>
               <Scat6SectionTitle title="En cours" hint="Enregistrés automatiquement : reprenez là où vous vous êtes arrêté." />
               {drafts.map((a) => (
-                <View key={a.uuid} style={styles.draft}>
+                <View key={a.uuid} style={[styles.draft, compact && styles.draftCompact]}>
                   <View style={styles.draftIcon}>
                     <Ionicons name="time-outline" size={22} color={SCAT.draft} />
                   </View>
-                  <View style={styles.flex}>
+                  <View style={styles.draftBody}>
                     <Text style={styles.draftTitle}>{examLabel(a.exam_kind)}</Text>
                     <Text style={styles.draftMeta}>
                       Commencé {relativeDay(a.started_at).toLowerCase()} · dernière étape :{' '}
@@ -289,6 +291,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
             </Scat6Card>
           ) : (
             <View style={styles.table}>
+              {!compact && (
               <View style={[styles.tr, styles.thead]}>
                 <Text style={[styles.th, styles.cDate]}>Date</Text>
                 <Text style={[styles.th, styles.cKind]}>Examen</Text>
@@ -298,6 +301,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                 <Text style={[styles.th, styles.cDiag, styles.right]}>Commotion</Text>
                 <View style={styles.cGo} />
               </View>
+              )}
               {pageRows.map((a, i) => (
                 <React.Fragment key={a.uuid}>
                 {/* Un même choc regroupe ses examens (après un choc, re-tests) sous une ligne « Choc du … ». */}
@@ -313,6 +317,42 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                     <Text style={styles.noChocText}>Hors choc</Text>
                   </View>
                 ) : null}
+                {compact ? (
+                  // Téléphone : 2 lignes — examen et diagnostic, puis date et scores.
+                  <Pressable
+                    style={({ pressed }: any) => [styles.tr, styles.trCompact, i % 2 === 1 && styles.trAlt, pressed && styles.trHover]}
+                    onPress={() => navigation.navigate('scat6-report', { uuid: a.uuid })}
+                    accessibilityRole="button"
+                  >
+                    <View style={styles.flex}>
+                      <View style={styles.kindCell}>
+                        <Ionicons name={EXAM_ICON[a.exam_kind]} size={16} color={SCAT.blueDark} />
+                        <Text style={[styles.td, styles.flexShrink]} numberOfLines={1}>
+                          {examLabel(a.exam_kind)}
+                          {episodes.get(a.uuid)?.injuryAt ? (
+                            <Text style={styles.since}>
+                              {' '}
+                              · {sinceInjuryLabel(episodes.get(a.uuid)!.injuryAt!, a.started_at ?? a.completed_at ?? Date.now())}
+                            </Text>
+                          ) : null}
+                        </Text>
+                      </View>
+                      <Text style={styles.compactMeta}>
+                        {formatDateTime(a.started_at ?? a.completed_at)} · sympt. {a.summary?.symptom_count ?? '—'}·{a.summary?.symptom_severity ?? '—'} · cogn.{' '}
+                        {formatScore(a.summary?.cognitive_total ?? null, 50)} · mBESS {formatScore(a.summary?.mbess ?? null, 30)}
+                      </Text>
+                    </View>
+                    {a.exam_kind === 'baseline' ? (
+                      <Scat6Badge label="Baseline" tone="success" />
+                    ) : a.diagnosis ? (
+                      <Scat6Badge
+                        label={DIAGNOSIS_LABEL[a.diagnosis]}
+                        tone={a.diagnosis === 'oui' ? 'danger' : a.diagnosis === 'differe' ? 'warning' : 'neutral'}
+                      />
+                    ) : null}
+                    <Ionicons name="chevron-forward" size={18} color={SCAT.blue} />
+                  </Pressable>
+                ) : (
                 <Pressable
                   style={({ hovered }: any) => [styles.tr, i % 2 === 1 && styles.trAlt, hovered && styles.trHover]}
                   onPress={() => navigation.navigate('scat6-report', { uuid: a.uuid })}
@@ -350,6 +390,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                     <Ionicons name="document-text-outline" size={20} color={SCAT.blue} />
                   </View>
                 </Pressable>
+                )}
                 </React.Fragment>
               ))}
               {pageCount > 1 && (
@@ -585,6 +626,16 @@ const styles = StyleSheet.create({
     borderColor: SCAT.draft,
     padding: Spacings.md,
   },
+  // Téléphone : le texte garde sa ligne, « Abandonner » et « Reprendre » passent dessous.
+  draftCompact: {
+    flexWrap: 'wrap',
+    gap: Spacings.sm,
+  },
+  draftBody: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 180,
+  },
   draftIcon: {
     width: 44,
     height: 44,
@@ -605,6 +656,19 @@ const styles = StyleSheet.create({
   },
 
   /* ---- Historique ---- */
+  trCompact: {
+    gap: Spacings.sm,
+    paddingVertical: 10,
+  },
+  flexShrink: {
+    flexShrink: 1,
+  },
+  compactMeta: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    color: SCAT.muted,
+    marginTop: 2,
+  },
   pager: {
     flexDirection: 'row',
     alignItems: 'center',

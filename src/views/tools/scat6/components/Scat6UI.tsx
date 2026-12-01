@@ -12,12 +12,13 @@ import {
   TextInputProps,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Spacings from '../../../../../constants/Spacings';
-import { SCAT, FONTS } from '../scat6Theme';
+import { SCAT, FONTS, useScat6Layout } from '../scat6Theme';
 
 /**
- * Briques d'interface de l'espace SCAT6 (version web d'abord) : en-tête bleu Outils, cartes,
+ * Briques d'interface de l'espace SCAT6 (web et mobile) : en-tête bleu Outils, cartes,
  * boutons 3D à tranche (comme les cartes Outils), pastilles de choix, encadrés.
  */
 
@@ -31,34 +32,53 @@ interface HeaderProps {
   onBack?: () => void;
   backLabel?: string;
   right?: React.ReactNode;
+  /** Téléphone : garder `right` à droite du titre (élément court : icône, pastille) au lieu de le passer dessous. */
+  rightInline?: boolean;
   /** Sous l'en-tête, dans la bande bleue (onglets, recherche…). */
   children?: React.ReactNode;
 }
 
-/** Bande bleue de 100 px (comme les pages larges du profil), titre blanc à gauche. */
-export const Scat6Header: React.FC<HeaderProps> = ({ title, subtitle, onBack, backLabel = 'Retour', right, children }) => (
-  <View style={styles.header}>
-    <View style={styles.headerRow}>
-      {onBack && (
-        <Pressable style={styles.headerBack} onPress={onBack} accessibilityRole="button" accessibilityLabel={backLabel}>
-          <Ionicons name="arrow-back" size={20} color={SCAT.card} />
-        </Pressable>
-      )}
-      <View style={styles.headerTitles}>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {subtitle}
+/**
+ * Bande bleue de 100 px (comme les pages larges du profil), titre blanc à gauche.
+ * Mobile : sous la barre d'état (zone sûre), plus basse ; titre sur 2 lignes au besoin.
+ */
+export const Scat6Header: React.FC<HeaderProps> = ({ title, subtitle, onBack, backLabel = 'Retour', right, rightInline, children }) => {
+  const insets = useSafeAreaInsets();
+  const { compact: narrow } = useScat6Layout();
+  const below = narrow && !rightInline;
+  const compact = narrow;
+  return (
+    <View
+      style={[
+        styles.header,
+        compact && styles.headerCompact,
+        { paddingTop: Spacings.sm + insets.top, minHeight: (compact ? 72 : 100) + insets.top },
+      ]}
+    >
+      <View style={styles.headerRow}>
+        {onBack && (
+          <Pressable style={styles.headerBack} onPress={onBack} accessibilityRole="button" accessibilityLabel={backLabel}>
+            <Ionicons name="arrow-back" size={20} color={SCAT.card} />
+          </Pressable>
+        )}
+        <View style={styles.headerTitles}>
+          <Text style={[styles.headerTitle, compact && styles.headerTitleCompact]} numberOfLines={compact ? 2 : 1}>
+            {title}
           </Text>
-        ) : null}
+          {subtitle ? (
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+        {right && !below ? <View style={styles.headerRight}>{right}</View> : null}
       </View>
-      {right ? <View style={styles.headerRight}>{right}</View> : null}
+      {/* Téléphone : boutons et pastilles sous le titre, pour que le titre garde la largeur. */}
+      {right && below ? <View style={[styles.headerRight, styles.headerRightCompact]}>{right}</View> : null}
+      {children}
     </View>
-    {children}
-  </View>
-);
+  );
+};
 
 /* ---- Boutons ---- */
 
@@ -218,20 +238,25 @@ export const Scat6Choice: React.FC<ChoiceProps> = ({ label, selected, onPress, t
 /* ---- Carte, titres ---- */
 
 export const Scat6Card = forwardRef<View, { children: React.ReactNode; style?: StyleProp<ViewStyle>; highlight?: boolean }>(
-  ({ children, style, highlight }, ref) => (
-    <View ref={ref} style={[styles.card, highlight && styles.cardMissing, style]}>
-      {children}
-    </View>
-  )
+  ({ children, style, highlight }, ref) => {
+    // Téléphone : marges intérieures réduites, la largeur sert au contenu.
+    const { compact } = useScat6Layout();
+    return (
+      <View ref={ref} style={[styles.card, compact && styles.cardCompact, highlight && styles.cardMissing, style]}>
+        {children}
+      </View>
+    );
+  }
 );
 
+/** Titre de section ; l'élément de droite passe à la ligne s'il ne tient pas (téléphone). */
 export const Scat6SectionTitle: React.FC<{ title: string; right?: React.ReactNode; hint?: string | null }> = ({
   title,
   right,
   hint,
 }) => (
-  <View style={styles.sectionTitleRow}>
-    <View style={{ flex: 1 }}>
+  <View style={[styles.sectionTitleRow, right ? styles.sectionTitleWrap : null]}>
+    <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200 }}>
       <Text style={styles.sectionTitle}>{title}</Text>
       {hint ? <Text style={styles.sectionHint}>{hint}</Text> : null}
     </View>
@@ -337,10 +362,13 @@ interface YesNoProps {
   positive?: 'yes' | 'none';
 }
 
+/** Question Oui / Non. Téléphone : question au-dessus, deux boutons sur toute la largeur. */
 export const Scat6YesNo = forwardRef<View, YesNoProps>(
-  ({ label, value, onChange, yesLabel = 'Oui', noLabel = 'Non', hint, missing, positive = 'none' }, ref) => (
-    <View ref={ref} style={[styles.yesNo, missing && styles.rowMissing]}>
-      <View style={styles.yesNoText}>
+  ({ label, value, onChange, yesLabel = 'Oui', noLabel = 'Non', hint, missing, positive = 'none' }, ref) => {
+    const { compact } = useScat6Layout();
+    return (
+    <View ref={ref} style={[styles.yesNo, compact && styles.yesNoCompact, missing && styles.rowMissing]}>
+      <View style={[styles.yesNoText, compact && styles.yesNoTextCompact]}>
         <Text style={styles.yesNoLabel}>{label}</Text>
         {hint ? <Text style={styles.yesNoHint}>{hint}</Text> : null}
       </View>
@@ -351,7 +379,7 @@ export const Scat6YesNo = forwardRef<View, YesNoProps>(
           icon={positive === 'yes' ? 'checkmark-circle' : undefined}
           tone={positive === 'yes' ? 'success' : 'blue'}
           onPress={() => onChange(true)}
-          style={styles.yesNoChoice}
+          style={[styles.yesNoChoice, compact && styles.yesNoChoiceCompact]}
         />
         <Scat6Choice
           label={noLabel}
@@ -359,11 +387,12 @@ export const Scat6YesNo = forwardRef<View, YesNoProps>(
           icon={positive === 'yes' ? 'close-circle' : undefined}
           tone={positive === 'yes' ? 'danger' : 'violet'}
           onPress={() => onChange(false)}
-          style={styles.yesNoChoice}
+          style={[styles.yesNoChoice, compact && styles.yesNoChoiceCompact]}
         />
       </View>
     </View>
-  )
+    );
+  }
 );
 
 /* ---- États de page ---- */
@@ -399,6 +428,17 @@ const styles = StyleSheet.create({
     paddingBottom: Spacings.md,
     minHeight: 100,
     justifyContent: 'center',
+  },
+  headerCompact: {
+    paddingHorizontal: Spacings.md,
+  },
+  headerRightCompact: {
+    flexWrap: 'wrap',
+    marginTop: Spacings.xs,
+  },
+  headerTitleCompact: {
+    fontSize: 20,
+    lineHeight: 26,
   },
   headerRow: {
     flexDirection: 'row',
@@ -516,6 +556,9 @@ const styles = StyleSheet.create({
     padding: Spacings.lg,
     gap: Spacings.md,
   },
+  cardCompact: {
+    padding: Spacings.md,
+  },
   // Partie à compléter avant « Suivant » : même orange que les brouillons.
   cardMissing: {
     borderColor: SCAT.draft,
@@ -525,6 +568,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacings.sm,
+  },
+  sectionTitleWrap: {
+    flexWrap: 'wrap',
   },
   sectionTitle: {
     fontFamily: FONTS.title,
@@ -674,6 +720,19 @@ const styles = StyleSheet.create({
   },
   yesNoChoice: {
     minWidth: 104,
+  },
+  yesNoCompact: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: Spacings.xs,
+  },
+  yesNoTextCompact: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+  },
+  yesNoChoiceCompact: {
+    flex: 1,
   },
 
   /* ---- États ---- */

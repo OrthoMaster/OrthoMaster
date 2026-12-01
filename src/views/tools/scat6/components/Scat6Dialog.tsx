@@ -100,7 +100,7 @@ export const Scat6DialogHost: React.FC = () => {
   if (!dialog) return null;
 
   return (
-    <Modal key={count} visible transparent animationType="fade" onRequestClose={() => press(cancel)}>
+    <Modal key={count} visible transparent animationType="fade" onRequestClose={() => press(cancel)} statusBarTranslucent>
       <View style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => press(cancel)} accessibilityLabel="Fermer" />
         {dialog ? (

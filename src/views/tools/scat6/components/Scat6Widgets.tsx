@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Spacings from '../../../../../constants/Spacings';
 import { SEVERITY_WORDS } from '../../../../scat6/core/content';
 import { cue } from '../../../../scat6/cues';
-import { SCAT, FONTS, SEVERITY_COLORS, SEVERITY_TEXT } from '../scat6Theme';
+import { useScat6Layout, SCAT, FONTS, SEVERITY_COLORS, SEVERITY_TEXT } from '../scat6Theme';
 import { Scat6Button } from './Scat6UI';
 
 /* ===================== CHRONOMÈTRE ===================== */
@@ -68,6 +68,8 @@ export const Scat6Stopwatch: React.FC<StopwatchProps> = ({ onStart, onStop, onRe
   };
 
   const progress = target ? Math.min(1, elapsed / target) : null;
+  // Téléphone : « Remettre à zéro » en icône seule, le bouton Démarrer garde la place de son libellé.
+  const { compact: narrow } = useScat6Layout();
 
   return (
     <View style={[styles.watch, compact && styles.watchCompact]}>
@@ -90,7 +92,7 @@ export const Scat6Stopwatch: React.FC<StopwatchProps> = ({ onStart, onStop, onRe
           <Scat6Button title={startLabel} icon="play" onPress={start} small={compact} style={styles.flex} />
         )}
         <Scat6Button
-          title={compact ? '' : 'Remettre à zéro'}
+          title={compact || narrow ? '' : 'Remettre à zéro'}
           accessibilityLabel="Remettre à zéro"
           variant="secondary"
           icon="refresh"
@@ -190,14 +192,22 @@ export const Scat6SeverityRow = React.forwardRef<
   // Survol suivi par pointerenter / pointerleave : contrairement au « hovered » d'un Pressable,
   // il reste actif quand la souris passe sur les cases (enfants) et pendant le clic.
   const [hovered, setHovered] = useState(false);
+  // Téléphone : le symptôme au-dessus, les 7 cases sur toute la largeur (cibles tactiles assez grandes).
+  const { compact } = useScat6Layout();
   return (
     <View
       ref={ref}
       {...({ onPointerEnter: () => setHovered(true), onPointerLeave: () => setHovered(false) } as any)}
-      style={[styles.sevRow, index % 2 === 1 && styles.sevRowAlt, missing && styles.sevRowMissing, hovered && styles.sevRowHover]}
+      style={[
+        styles.sevRow,
+        compact && styles.sevRowCompact,
+        index % 2 === 1 && styles.sevRowAlt,
+        missing && styles.sevRowMissing,
+        hovered && styles.sevRowHover,
+      ]}
     >
-      <Text style={styles.sevLabel}>{label}</Text>
-      <View style={styles.sevBoxes}>
+      <Text style={[styles.sevLabel, compact && styles.sevLabelCompact]}>{label}</Text>
+      <View style={[styles.sevBoxes, compact && styles.sevBoxesCompact]}>
         {[0, 1, 2, 3, 4, 5, 6].map((n) => {
           const on = value === n;
           return (
@@ -206,6 +216,7 @@ export const Scat6SeverityRow = React.forwardRef<
               onPress={() => onChange(n)}
               style={({ hovered: boxHovered }: any) => [
                 styles.sevBox,
+                compact && styles.sevBoxCompact,
                 on && { backgroundColor: SEVERITY_COLORS[n], borderColor: n === 0 ? SCAT.blueDark : SEVERITY_COLORS[n] },
                 !on && boxHovered && styles.sevBoxHover,
               ]}
@@ -522,6 +533,24 @@ const styles = StyleSheet.create({
   },
   sevBoxHover: {
     borderColor: SCAT.blue,
+  },
+  sevRowCompact: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 6,
+  },
+  sevLabelCompact: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+  },
+  sevBoxesCompact: {
+    gap: 5,
+  },
+  sevBoxCompact: {
+    flex: 1,
+    width: undefined,
+    height: 42,
   },
   sevBoxText: {
     fontFamily: FONTS.medium,

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Modal, View, Text, Pressable, ScrollView, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import Spacings from '../../../../../constants/Spacings';
@@ -75,8 +75,9 @@ export const Scat6RtsMoveModal: React.FC<Props> = ({ action, state, ctx, saving,
   const backTo = from >= RTS_RESOLUTION_STEP ? 3 : from;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      {/* iOS : la fenêtre remonte au-dessus du clavier (Android : redimensionnement par le système). */}
+      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Fermer" />
         <View style={styles.box}>
           <View style={styles.head}>
@@ -163,7 +164,7 @@ export const Scat6RtsMoveModal: React.FC<Props> = ({ action, state, ctx, saving,
             />
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };

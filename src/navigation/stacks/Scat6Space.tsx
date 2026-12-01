@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, Platform, StatusBar } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -49,10 +50,12 @@ const ExamsStack = () => (
 );
 
 /**
- * Espace SCAT6 (Outils › SCAT6) — version WEB, médecins seulement (compte non étudiant).
+ * Espace SCAT6 (Outils › SCAT6) — web et mobile, médecins seulement (compte non étudiant).
  *
  * Comme l'espace rendez-vous, il a sa propre barre flottante, dont le premier bouton ramène
  * aux Outils : Patients, Examens (brouillons et signés), Protocole (aide-mémoire).
+ * Mobile : la barre d'onglets de l'application est masquée tant que l'espace est ouvert
+ * (ToolsView la réaffiche en reprenant le focus).
  */
 export const Scat6Space = ({ navigation }: { navigation: any }) => {
   const { data: user, isLoading } = useGetUser();
@@ -69,6 +72,17 @@ export const Scat6Space = ({ navigation }: { navigation: any }) => {
 
   // Retour : toujours aux Outils (écran parent), même ouvert par un lien direct.
   const exit = useCallback(() => navigation.popTo('tools-home'), [navigation]);
+
+  // Mobile : plein écran (barre de l'application masquée), heure et batterie en blanc sur l'en-tête bleu.
+  // Par id : depuis les onglets imbriqués, getParent() sans id renverrait un navigateur de l'espace.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'web') return;
+      navigation.getParent('main-tabs')?.setOptions({ tabBarStyle: { display: 'none' } });
+      StatusBar.setBarStyle('light-content', true);
+      if (Platform.OS === 'android') StatusBar.setBackgroundColor(SCAT.blue, true);
+    }, [navigation])
+  );
 
   useEffect(() => {
     // Sans compte médecin, l'outil n'existe pas : retour aux Outils (lien direct d'un compte étudiant).

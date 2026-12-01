@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import Spacings from '../../../../../constants/Spacings';
@@ -8,6 +8,7 @@ import { currentEpisode, formatInjury, injuryDay, injuryFromDay, injuryFromDelay
 import { suggestList, suggestScoat6 } from '../../../../scat6/core/rules';
 import type { ExamKind, ListId } from '../../../../scat6/core/types';
 import type { Scat6PatientDetail } from '../../../../services/v2/Scat6Service';
+import { Scat6DateInput } from '../components/Scat6DateInput';
 import { Scat6Button, Scat6Card, Scat6Choice, Scat6Link, Scat6Notice, Scat6SectionTitle } from '../components/Scat6UI';
 import { Scat6Counter } from '../components/Scat6Widgets';
 import { EXAM_ICON } from '../components/scat6Icons';
@@ -29,24 +30,6 @@ const calendarDaysAgo = (t: number, now: number) => {
 /** AAAA-MM-JJ en heure locale (toISOString donnerait le jour UTC). */
 const localDay = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-/** Champ date / heure natif du navigateur (souris ou clavier). */
-const webInput = (type: 'date', value: string, onChange: (v: string) => void, extra: { style?: object; [k: string]: any } = {}, error = false) =>
-  React.createElement('input', {
-    type,
-    value,
-    ...extra,
-    onChange: (e: any) => onChange(e.target.value),
-    style: {
-      ...extra.style,
-      fontFamily: 'Roboto',
-      fontSize: 15,
-      padding: '8px 10px',
-      borderRadius: 10,
-      border: `1.5px solid ${error ? SCAT.danger : value ? SCAT.blue : SCAT.line}`,
-      color: SCAT.text,
-    },
-  });
 
 interface Props {
   patient: Scat6PatientDetail;
@@ -144,16 +127,19 @@ export const ExamStart: React.FC<Props> = ({ patient, initialKind, starting, err
                 />
               ))}
             </View>
-            {Platform.OS === 'web' && (
-              <View style={styles.otherDate}>
-                <Ionicons name="calendar-outline" size={18} color={SCAT.blueDark} />
-                <Text style={styles.otherLabel}>Autre date :</Text>
-                {webInput('date', otherDate, (v) => {
+            <View style={styles.otherDate}>
+              <Ionicons name="calendar-outline" size={18} color={SCAT.blueDark} />
+              <Text style={styles.otherLabel}>Autre date :</Text>
+              <Scat6DateInput
+                value={otherDate}
+                onChange={(v) => {
                   setOtherDate(v);
                   setHours(null);
-                }, { max: today })}
-              </View>
-            )}
+                }}
+                max={today}
+                accessibilityLabel="Date du choc"
+              />
+            </View>
 
             {/* Facultatif, choc d'aujourd'hui ou d'hier : depuis combien d'heures. */}
             {!otherDate && (daysAgo === 0 || daysAgo === 1) && (

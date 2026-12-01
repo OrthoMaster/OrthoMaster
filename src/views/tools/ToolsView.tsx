@@ -5,7 +5,7 @@
  *  - Que Choisir ?          → menu de démarrage (tools-que-choisir)
  *  - Guide patient          → menu des guides
  *  - Assistance IA          → web uniquement, abonnés (chatbot-view)
- *  - SCAT6                  → web uniquement, médecins = comptes non étudiants (tools-scat6)
+ *  - SCAT6                  → web et mobile, médecins = comptes non étudiants (tools-scat6)
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -22,7 +22,7 @@ import {
   ImageSourcePropType,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Modal from 'react-native-modal';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -104,21 +104,27 @@ export const ToolsView = ({ navigation }) => {
   const [showGuidePatientMenu, setShowGuidePatientMenu] = useState(false);
   const [showLearningSupportMenu, setShowLearningSupportMenu] = useState(false);
 
+  const insets = useSafeAreaInsets();
+
   // Comme Formations : barre d'état claire sur l'en-tête, rétablie à chaque retour sur l'onglet.
   useFocusEffect(
     useCallback(() => {
       if (!IS_WEB) {
+        // Barre d'onglets de l'application : l'espace SCAT6 la masque en entrant.
+        // Même style que screenOptions de AppTab (setOptions remplace tabBarStyle en entier).
+        navigation
+          .getParent('main-tabs')
+          ?.setOptions({ tabBarStyle: { display: 'flex', backgroundColor: 'white', paddingBottom: insets.bottom } });
         StatusBar.setBarStyle('light-content', true);
         if (Platform.OS === 'android') StatusBar.setBackgroundColor(HEADER_COLOR, true);
       }
-    }, [])
+    }, [navigation, insets.bottom])
   );
 
-  /* ---- Web : Assistance IA réservée aux abonnés, SCAT6 aux médecins (comptes non étudiants) ---- */
+  /* ---- Assistance IA (web) réservée aux abonnés ; SCAT6 (web et mobile) aux médecins (comptes non étudiants) ---- */
   const [hasSubscription, setHasSubscription] = useState(false);
   const [isDoctor, setIsDoctor] = useState(false);
   useEffect(() => {
-    if (!IS_WEB) return;
     me()
       .then((user) => {
         setHasSubscription(!!user?.has_subscription);
@@ -178,7 +184,7 @@ export const ToolsView = ({ navigation }) => {
           onPress={() => setShowGuidePatientMenu(true)}
           style={cardStyle}
         />
-        {IS_WEB && isDoctor && (
+        {isDoctor && (
           <ToolCard
             title="SCAT6"
             iconElement={

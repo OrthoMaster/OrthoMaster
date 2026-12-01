@@ -14,7 +14,7 @@ interface Props extends ScrollViewProps {
 }
 
 /**
- * ScrollView des écrans SCAT6 : sur le web la barre de défilement est discrète, et une page longue
+ * ScrollView des écrans SCAT6 : la barre de défilement est discrète (web) ou absente au repos (mobile), et une page longue
  * ne se voit pas comme telle. Tant qu'il reste du contenu plus bas, une flèche ronde en bas à droite
  * l'indique ; un clic descend d'environ une hauteur d'écran.
  */
@@ -44,6 +44,9 @@ export const Scat6ScrollView = forwardRef<ScrollView, Props>(({ arrowBottom = Sp
         {...props}
         ref={inner}
         scrollEventThrottle={64}
+        // Mobile : un appui sur un bouton ferme le clavier ET agit ; iOS : le contenu remonte au-dessus du clavier.
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
           metrics.current.offset = e.nativeEvent.contentOffset.y;
           update();

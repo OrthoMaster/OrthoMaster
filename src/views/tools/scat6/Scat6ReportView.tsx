@@ -24,7 +24,7 @@ import { Scat6Button, Scat6Card, Scat6Empty, Scat6Header, Scat6Loading, Scat6Not
 import { goUpToPatient, scat6ExamKey, scat6PatientKey } from './scat6Queries';
 import { formatDate, formatDateTime, formatTime } from './scat6Format';
 import { formatInjury, previousExamOfInjury, sinceInjuryLabel } from '../../../scat6/core/injury';
-import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, WEB_SIDEBAR_WIDTH } from './scat6Theme';
+import { SCAT, FONTS, IS_WEB, PAGE_MAX_WIDTH, TAB_BAR_SPACE, WEB_SIDEBAR_WIDTH, useScat6Layout, useScat6PagePadding } from './scat6Theme';
 import { Scat6ScrollView } from './components/Scat6ScrollView';
 
 /**
@@ -32,8 +32,10 @@ import { Scat6ScrollView } from './components/Scat6ScrollView';
  * consignes si commotion. Le PDF (serveur) reprend le même contenu.
  */
 export const Scat6ReportView = ({ navigation, route }: { navigation: any; route: any }) => {
+  const { pagePadding, arrowBottom } = useScat6PagePadding();
   const uuid: string = route.params?.uuid;
   const [downloading, setDownloading] = useState(false);
+  const { compact } = useScat6Layout();
   const { width } = useWindowDimensions();
   // Deux colonnes dès que chacune garde ~420 px (barre latérale de 200 px et marges déduites).
   const twoColumns = width - WEB_SIDEBAR_WIDTH - Spacings.lg * 2 >= 420 * 2 + Spacings.md;
@@ -224,17 +226,28 @@ export const Scat6ReportView = ({ navigation, route }: { navigation: any; route:
         title={`Rapport · ${a.patient.name}`}
         subtitle={`${examLabel(a.exam_kind)} · signé le ${formatDateTime(a.completed_at)} par Dr ${a.signed_by ?? ''}`}
         onBack={back}
-        right={<Scat6Button title="Télécharger le PDF" icon="download-outline" variant="light" small loading={downloading} onPress={download} />}
+        rightInline
+        right={
+          <Scat6Button
+            title={compact ? 'PDF' : 'Télécharger le PDF'}
+            accessibilityLabel="Télécharger le PDF"
+            icon={IS_WEB ? 'download-outline' : 'share-outline'}
+            variant="light"
+            small
+            loading={downloading}
+            onPress={download}
+          />
+        }
       />
 
-      <Scat6ScrollView contentContainerStyle={styles.scroll}>
+      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
         <View style={styles.column}>
           {/* ---- Décision ---- */}
-          <View style={[styles.banner, { backgroundColor: banner.soft, borderColor: banner.tone }]}>
+          <View style={[styles.banner, compact && styles.bannerCompact, { backgroundColor: banner.soft, borderColor: banner.tone }]}>
             <View style={[styles.bannerIcon, { backgroundColor: banner.tone }]}>
               <Ionicons name={banner.icon} size={26} color={SCAT.card} />
             </View>
-            <View style={styles.flex}>
+            <View style={styles.bannerBody}>
               <Text style={[styles.bannerTitle, { color: banner.tone }]}>{banner.title}</Text>
               <Text style={styles.bannerText}>{banner.text}</Text>
               {a.neuro ? <Text style={styles.bannerText}>Examen neurologique : {NEURO_LABEL[a.neuro]}</Text> : null}
@@ -344,7 +357,7 @@ const Line: React.FC<{ label: string; value: string; strong?: boolean }> = ({ la
 );
 
 const Meta: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <View>
+  <View style={styles.meta}>
     <Text style={styles.metaLabel}>{label}</Text>
     <Text style={styles.metaValue}>{value}</Text>
   </View>
@@ -395,9 +408,25 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: SCAT.text,
   },
+  // Texte et repères (sport, âge, choc) : les repères passent dessous quand la place manque.
+  bannerBody: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 220,
+  },
+  bannerCompact: {
+    padding: Spacings.md,
+  },
   bannerMeta: {
     flexDirection: 'row',
-    gap: Spacings.lg,
+    flexWrap: 'wrap',
+    columnGap: Spacings.lg,
+    rowGap: Spacings.xs,
+  },
+  // Une valeur longue (date et délai du choc) passe à la ligne au lieu de sortir de la bannière.
+  meta: {
+    flexShrink: 1,
+    maxWidth: '100%',
   },
   metaLabel: {
     fontFamily: FONTS.regular,

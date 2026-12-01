@@ -1,5 +1,8 @@
 import { AxiosError } from 'axios';
 import { Platform } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import { Buffer } from 'buffer';
 import axiosInstance, { baseUrl } from './axiosInstance';
 
 import type { Diagnosis, ExamKind, ListId, Neuro, Scat6Data, Scat6Step, Scat6Summary, SportId } from '../../scat6/core/types';
@@ -185,30 +188,52 @@ export const updateScat6Rts = (
 
 export const deleteScat6Rts = (id: number) => unwrap<undefined>(axiosInstance.delete(`${baseUrl}/scat/rts/${id}`));
 
-/** Ouvre un PDF servi par l'API (jeton requis) dans un nouvel onglet ; téléchargement si l'onglet est bloqué. */
+/**
+ * Ouvre un PDF servi par l'API (jeton requis : un simple lien ne porterait pas l'en-tête d'authentification).
+ * Web : nouvel onglet, ou téléchargement si l'onglet est bloqué.
+ * Mobile : fichier dans le cache puis feuille de partage du système (Aperçu, Fichiers, Mail, imprimer…).
+ */
 const openPdf = async (url: string, fileName: string) => {
   try {
-    const response = await axiosInstance.get(url, { responseType: 'blob', timeout: 60000 });
-    if (Platform.OS !== 'web') return;
-    const blobUrl = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
-    const tab = window.open(blobUrl, '_blank');
-    if (!tab) {
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = fileName;
-      link.click();
-    }
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-  } catch (e) {
-    // Réponse d'erreur en blob : on relit le JSON pour garder le message du serveur.
-    const err = e as AxiosError<any>;
-    if (err.response?.data instanceof Blob) {
-      try {
-        err.response.data = JSON.parse(await err.response.data.text());
-      } catch {
-        // pas du JSON : message générique
+    if (Platform.OS === 'web') {
+      const response = await axiosInstance.get(url, { responseType: 'blob', timeout: 60000 });
+      const blobUrl = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      const tab = window.open(blobUrl, '_blank');
+      if (!tab) {
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = fileName;
+        link.click();
       }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      return;
     }
+
+    const response = await axiosInstance.get(url, { responseType: 'arraybuffer', timeout: 60000 });
+    // Nom unique : le partage d'un fichier déjà présent dans le cache échouerait à l'écriture.
+    const safeName = fileName.replace(/[^\w.\- ]+/g, '_').replace(/\.pdf$/i, '');
+    const file = new File(Paths.cache, `${safeName}-${Date.now()}.pdf`);
+    file.create();
+    file.write(new Uint8Array(response.data));
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: fileName });
+    } else {
+      throw new Error('Le partage de fichiers n’est pas disponible sur cet appareil.');
+    }
+  } catch (e) {
+    // Réponse d'erreur en blob / octets : on relit le JSON pour garder le message du serveur.
+    const err = e as AxiosError<any>;
+    const data = err.response?.data;
+    try {
+      if (typeof Blob !== 'undefined' && data instanceof Blob) {
+        err.response!.data = JSON.parse(await data.text());
+      } else if (data instanceof ArrayBuffer) {
+        err.response!.data = JSON.parse(Buffer.from(data).toString('utf8'));
+      }
+    } catch {
+      // pas du JSON : message générique
+    }
+    if (!err.isAxiosError) throw e;
     throw toError(err);
   }
 };
@@ -217,9 +242,6 @@ const openPdf = async (url: string, fileName: string) => {
 export const openScat6Certificate = (id: number, type: 'contact' | 'competition', fileName: string) =>
   openPdf(`${baseUrl}/scat/rts/${id}/certificate/${type}`, fileName);
 
-/**
- * Rapport PDF d'un examen signé. Web : téléchargé avec le jeton puis ouvert dans un nouvel onglet
- * (un simple lien ne porterait pas l'en-tête d'authentification).
- */
+/** Rapport PDF d'un examen signé (web : nouvel onglet ; mobile : feuille de partage). */
 export const openScat6Report = (uuid: string, fileName: string) =>
   openPdf(`${baseUrl}/scat/assessments/${uuid}/pdf`, fileName);

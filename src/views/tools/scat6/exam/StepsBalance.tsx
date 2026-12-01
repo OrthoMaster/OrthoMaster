@@ -7,7 +7,7 @@ import { DUAL_TASK_SEQUENCE, INSTRUCTIONS, MBESS_ERRORS, MBESS_STANCES } from '.
 import { dualTaskBest, mbess, tandemGait } from '../../../../scat6/core/scoring';
 import { Scat6Button, Scat6Card, Scat6Choice, Scat6Instruction, Scat6Link, Scat6Notice, Scat6SectionTitle, Scat6YesNo } from '../components/Scat6UI';
 import { Scat6Counter, Scat6Stopwatch } from '../components/Scat6Widgets';
-import { SCAT, FONTS } from '../scat6Theme';
+import { SCAT, FONTS, useScat6Layout } from '../scat6Theme';
 import { ScoreTile } from './StepsHistory';
 import type { StepProps } from './stepTypes';
 
@@ -68,6 +68,9 @@ export const BalanceStep: React.FC<StepProps> = ({ exam, data, showMissing, targ
 
   const firm = mbess(m.firm);
   const foam = mbess(m.foam);
+  // Démonstration : 460 px au plus, toute la largeur de la carte sur téléphone (rapport 720 × 400 gardé).
+  const [demoSpace, setDemoSpace] = useState(0);
+  const demoWidth = demoSpace ? Math.min(DEMO_WIDTH, demoSpace) : DEMO_WIDTH;
 
   return (
     <>
@@ -87,11 +90,11 @@ export const BalanceStep: React.FC<StepProps> = ({ exam, data, showMissing, targ
       {/* Démonstration animée des 3 positions et erreurs à compter. */}
       <Scat6Card>
         <Scat6SectionTitle title="Comment réaliser le test" />
-        <View style={styles.demo}>
-          <View style={styles.demoFrame}>
+        <View style={styles.demo} onLayout={(e) => setDemoSpace(e.nativeEvent.layout.width)}>
+          <View style={[styles.demoFrame, { width: demoWidth }]}>
             <Image
               source={MBESS_DEMO[m.foot ?? 'gauche']}
-              style={styles.demoImage}
+              style={{ width: demoWidth, height: (demoWidth * 400) / 720 }}
               resizeMode="contain"
               accessibilityLabel="Animation : pieds joints, tandem, unipodal ; yeux fermés, mains sur les hanches ; pied dominant et non dominant indiqués"
             />
@@ -159,6 +162,8 @@ export const BalanceStep: React.FC<StepProps> = ({ exam, data, showMissing, targ
 export const TandemStep: React.FC<StepProps> = ({ exam, data, showMissing, target }) => {
   const td = data.tests.tandem;
   const nextEmpty = td.trials.findIndex((v) => v === null);
+  // Téléphone : les 3 essais sur une ligne (colonnes étroites) plutôt que l'un sous l'autre.
+  const { compact } = useScat6Layout();
   const result = tandemGait(td.trials);
 
   // Double tâche : 3 essais, chacun avec son temps et ses erreurs de calcul (nombres manqués de 88, 81…).
@@ -216,7 +221,7 @@ export const TandemStep: React.FC<StepProps> = ({ exam, data, showMissing, targe
         />
         <View style={styles.trials}>
           {td.trials.map((v, i) => (
-            <View key={i} style={styles.trial}>
+            <View key={i} style={[styles.trial, compact && styles.trialCompact]}>
               <Text style={styles.trialLabel}>Essai {i + 1}</Text>
               <Text style={[styles.trialValue, v !== null && v < 0 && { color: SCAT.danger }]}>
                 {v === null ? '—' : v < 0 ? 'Échec' : `${v} s`}
@@ -265,7 +270,7 @@ export const TandemStep: React.FC<StepProps> = ({ exam, data, showMissing, targe
               <Pressable
                 key={i}
                 onPress={() => setActive(i)}
-                style={({ hovered }: any) => [styles.trial, styles.dualTrial, active === i && styles.dualTrialOn, hovered && active !== i && styles.numberHover]}
+                style={({ hovered }: any) => [styles.trial, compact && styles.trialCompact, styles.dualTrial, active === i && styles.dualTrialOn, hovered && active !== i && styles.numberHover]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active === i }}
               >
@@ -350,10 +355,6 @@ const styles = StyleSheet.create({
     borderColor: SCAT.line,
     overflow: 'hidden',
   },
-  demoImage: {
-    width: DEMO_WIDTH,
-    height: (DEMO_WIDTH * 400) / 720,
-  },
   errors: {
     flexGrow: 1,
     flexBasis: 260,
@@ -409,6 +410,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacings.sm,
+  },
+  trialCompact: {
+    flexBasis: 0,
+    minWidth: 0,
+    paddingHorizontal: 4,
   },
   trial: {
     flexGrow: 1,

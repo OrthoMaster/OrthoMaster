@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, useWindowDimensions, Modal } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
@@ -22,7 +23,7 @@ import { showScat6Dialog, scat6Notify } from '../components/Scat6Dialog';
 import { Scat6Badge, Scat6Button, Scat6Empty, Scat6Header, Scat6Link, Scat6Loading } from '../components/Scat6UI';
 import { goUpToPatient, goUpToPatients, invalidateScat6, scat6ExamKey, scat6PatientKey, useHideScat6TabBar } from '../scat6Queries';
 import { formatTime } from '../scat6Format';
-import { SCAT, FONTS, WEB_SIDEBAR_WIDTH } from '../scat6Theme';
+import { SCAT, FONTS, WEB_SIDEBAR_WIDTH, useScat6Layout } from '../scat6Theme';
 import { ExamStart } from './ExamStart';
 import { DecisionStep } from './StepDecision';
 import { BackgroundStep, OrientationStep, SymptomsStep } from './StepsHistory';
@@ -59,8 +60,9 @@ const toRecord = (d: Scat6AssessmentDetail): ExamRecord => ({
 });
 
 /**
- * Examen SCAT6 (web) : démarrage, puis les étapes 1 → 6 dans une seule page.
+ * Examen SCAT6 (web et mobile) : démarrage, puis les étapes 1 → 6 dans une seule page.
  * Colonne de gauche : étapes (état, saut libre), scores en direct, délai de la mémoire différée.
+ * Écran étroit (téléphone) : pas de colonne ; la pastille « Étape n/6 » ouvre la même liste dans une fenêtre.
  * Chaque saisie est enregistrée automatiquement (brouillon) ; la signature fige l'examen.
  *
  * Paramètres : { uuid } pour reprendre, ou { patientId, kind } pour commencer.
@@ -70,6 +72,10 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
   const queryClient = useQueryClient();
   const { width } = useWindowDimensions();
   const showStepper = width - WEB_SIDEBAR_WIDTH >= STEPPER_FROM;
+  const { compact } = useScat6Layout();
+  const insets = useSafeAreaInsets();
+  // Sans colonne des étapes : fenêtre « Étapes » (liste + scores en direct).
+  const [stepsOpen, setStepsOpen] = useState(false);
   const { data: user } = useGetUser();
 
   const uuid: string | undefined = route.params?.uuid;
@@ -325,6 +331,134 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
       }
     : null;
 
+  // Choix d'une étape (colonne de gauche ou, sur téléphone, fenêtre « Étapes »).
+  const pick = (x: Scat6Step) => {
+    setStepsOpen(false);
+    goTo(x);
+  };
+
+  // Liste des étapes + scores en direct : colonne de gauche (écran large) ou fenêtre « Étapes » (téléphone).
+  const stepperBody = (
+    <>
+      {STEP_GROUPS.map((group) => {
+        const steps = group.steps.filter((x) => order.includes(x));
+        const status = (x: Scat6Step) => {
+          const available = isStepAvailable(x, data);
+          const skipped = !!data.skipped[x as SkippablePart];
+          return {
+            available,
+            skipped,
+            current: x === step,
+            complete: !skipped && x !== 'decision' && stepMissing(x, data, now) === null && SCAT6_STEPS.indexOf(x) < position,
+            locked: x === 'memoire-differee' && remaining !== null && remaining > 0 && !data.tests.delayed.early,
+          };
+        };
+        const note = (x: Scat6Step) => {
+          const st = status(x);
+          if (!st.available) return <Text style={styles.stepNote}>Sautée (équilibre non normal)</Text>;
+          if (st.skipped) return <Text style={styles.stepNote}>Non réalisée</Text>;
+          if (st.locked) {
+            return (
+              <Text style={[styles.stepNote, { color: SCAT.blueDark }]}>
+                Dans {Math.floor(remaining! / 60000)}:{String(Math.floor((remaining! % 60000) / 1000)).padStart(2, '0')}
+              </Text>
+            );
+          }
+          return null;
+        };
+
+        // Étape à une seule partie : une ligne, comme avant.
+        if (steps.length === 1) {
+          const x = steps[0];
+          const st = status(x);
+          return (
+            <Pressable
+              key={group.number}
+              disabled={!st.available}
+              onPress={() => pick(x)}
+              style={({ hovered }: any) => [styles.stepItem, st.current && styles.stepItemCurrent, hovered && !st.current && st.available && styles.stepItemHover]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: st.current, disabled: !st.available }}
+            >
+              <StepDot number={group.number} current={st.current} complete={st.complete} off={st.skipped || !st.available} />
+              <View style={styles.flex}>
+                <Text style={[styles.stepTitle, st.current && styles.stepTitleCurrent, !st.available && styles.stepTitleOff]}>{group.title}</Text>
+                {note(x)}
+              </View>
+            </Pressable>
+          );
+        }
+
+        // Étape à plusieurs parties : le numéro une seule fois, les parties en arbre dessous.
+        const states = steps.map(status);
+        const inGroup = steps.includes(step);
+        const done = states.every((st) => st.complete || st.skipped || !st.available) && states.some((st) => st.complete);
+        const first = steps.find((x) => isStepAvailable(x, data)) ?? steps[0];
+        return (
+          <View key={group.number}>
+            <Pressable
+              onPress={() => pick(first)}
+              style={({ hovered }: any) => [styles.stepItem, hovered && !inGroup && styles.stepItemHover]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: inGroup }}
+            >
+              <StepDot number={group.number} current={inGroup} complete={done && !inGroup} />
+              <Text style={[styles.flex, styles.stepTitle, inGroup && styles.stepTitleCurrent]}>{group.title}</Text>
+            </Pressable>
+            {steps.map((x, i) => {
+              const st = states[i];
+              const last = i === steps.length - 1;
+              return (
+                <Pressable
+                  key={x}
+                  disabled={!st.available}
+                  onPress={() => pick(x)}
+                  style={({ hovered }: any) => [styles.subItem, st.current && styles.stepItemCurrent, hovered && !st.current && st.available && styles.stepItemHover]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: st.current, disabled: !st.available }}
+                >
+                  {/* Branche de l'arbre : trait vertical depuis le numéro, coude vers la partie. */}
+                  <View style={styles.branch}>
+                    <View style={[styles.branchLine, last && styles.branchLineLast]} />
+                    <View style={styles.branchElbow} />
+                  </View>
+                  <View
+                    style={[
+                      styles.subDot,
+                      st.current && styles.stepDotCurrent,
+                      st.complete && styles.stepDotDone,
+                      (st.skipped || !st.available) && styles.stepDotOff,
+                    ]}
+                  >
+                    {st.complete ? <Ionicons name="checkmark" size={11} color={SCAT.card} /> : null}
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={[styles.subTitle, st.current && styles.stepTitleCurrent, !st.available && styles.stepTitleOff]}>
+                      {STEP_INFO[x].title}
+                    </Text>
+                    {note(x)}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        );
+      })}
+
+      <View style={styles.live}>
+        <Text style={styles.liveTitle}>Scores en direct</Text>
+        <LiveRow label="Symptômes" value={summary.symptom_count === null ? '—' : `${summary.symptom_count}/22 · ${summary.symptom_severity}/132`} />
+        <LiveRow label="Orientation" value={formatScore(summary.orientation, 5)} />
+        <LiveRow label="Mémoire immédiate" value={formatScore(summary.immediate, 30)} />
+        <LiveRow label="Concentration" value={formatScore(summary.concentration, 5)} />
+        <LiveRow label="Mémoire différée" value={formatScore(summary.delayed, 10)} />
+        <LiveRow label="Total cognitif" value={formatScore(summary.cognitive_total, 50)} strong />
+        <LiveRow label="mBESS" value={formatScore(summary.mbess, 30)} />
+        {summary.tandem_best !== null && <LiveRow label="Marche sur une ligne" value={`${summary.tandem_best} s`} />}
+      </View>
+    </>
+  );
+
   return (
     <View style={styles.page}>
       <Scat6Header
@@ -336,128 +470,14 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
         }`}
         onBack={exit}
         backLabel="Quitter (l’examen reste enregistré)"
-        right={<SaveIndicator state={exam.saveState} savedAt={exam.savedAt} error={exam.saveError} onRetry={exam.retry} />}
+        rightInline
+        right={<SaveIndicator state={exam.saveState} savedAt={exam.savedAt} error={exam.saveError} onRetry={exam.retry} compact={compact} />}
       />
 
       <View style={styles.body}>
         {showStepper && (
           <ScrollView style={styles.stepper} contentContainerStyle={styles.stepperContent}>
-            {STEP_GROUPS.map((group) => {
-              const steps = group.steps.filter((x) => order.includes(x));
-              const status = (x: Scat6Step) => {
-                const available = isStepAvailable(x, data);
-                const skipped = !!data.skipped[x as SkippablePart];
-                return {
-                  available,
-                  skipped,
-                  current: x === step,
-                  complete: !skipped && x !== 'decision' && stepMissing(x, data, now) === null && SCAT6_STEPS.indexOf(x) < position,
-                  locked: x === 'memoire-differee' && remaining !== null && remaining > 0 && !data.tests.delayed.early,
-                };
-              };
-              const note = (x: Scat6Step) => {
-                const st = status(x);
-                if (!st.available) return <Text style={styles.stepNote}>Sautée (équilibre non normal)</Text>;
-                if (st.skipped) return <Text style={styles.stepNote}>Non réalisée</Text>;
-                if (st.locked) {
-                  return (
-                    <Text style={[styles.stepNote, { color: SCAT.blueDark }]}>
-                      Dans {Math.floor(remaining! / 60000)}:{String(Math.floor((remaining! % 60000) / 1000)).padStart(2, '0')}
-                    </Text>
-                  );
-                }
-                return null;
-              };
-
-              // Étape à une seule partie : une ligne, comme avant.
-              if (steps.length === 1) {
-                const x = steps[0];
-                const st = status(x);
-                return (
-                  <Pressable
-                    key={group.number}
-                    disabled={!st.available}
-                    onPress={() => goTo(x)}
-                    style={({ hovered }: any) => [styles.stepItem, st.current && styles.stepItemCurrent, hovered && !st.current && st.available && styles.stepItemHover]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: st.current, disabled: !st.available }}
-                  >
-                    <StepDot number={group.number} current={st.current} complete={st.complete} off={st.skipped || !st.available} />
-                    <View style={styles.flex}>
-                      <Text style={[styles.stepTitle, st.current && styles.stepTitleCurrent, !st.available && styles.stepTitleOff]}>{group.title}</Text>
-                      {note(x)}
-                    </View>
-                  </Pressable>
-                );
-              }
-
-              // Étape à plusieurs parties : le numéro une seule fois, les parties en arbre dessous.
-              const states = steps.map(status);
-              const inGroup = steps.includes(step);
-              const done = states.every((st) => st.complete || st.skipped || !st.available) && states.some((st) => st.complete);
-              const first = steps.find((x) => isStepAvailable(x, data)) ?? steps[0];
-              return (
-                <View key={group.number}>
-                  <Pressable
-                    onPress={() => goTo(first)}
-                    style={({ hovered }: any) => [styles.stepItem, hovered && !inGroup && styles.stepItemHover]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: inGroup }}
-                  >
-                    <StepDot number={group.number} current={inGroup} complete={done && !inGroup} />
-                    <Text style={[styles.flex, styles.stepTitle, inGroup && styles.stepTitleCurrent]}>{group.title}</Text>
-                  </Pressable>
-                  {steps.map((x, i) => {
-                    const st = states[i];
-                    const last = i === steps.length - 1;
-                    return (
-                      <Pressable
-                        key={x}
-                        disabled={!st.available}
-                        onPress={() => goTo(x)}
-                        style={({ hovered }: any) => [styles.subItem, st.current && styles.stepItemCurrent, hovered && !st.current && st.available && styles.stepItemHover]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: st.current, disabled: !st.available }}
-                      >
-                        {/* Branche de l'arbre : trait vertical depuis le numéro, coude vers la partie. */}
-                        <View style={styles.branch}>
-                          <View style={[styles.branchLine, last && styles.branchLineLast]} />
-                          <View style={styles.branchElbow} />
-                        </View>
-                        <View
-                          style={[
-                            styles.subDot,
-                            st.current && styles.stepDotCurrent,
-                            st.complete && styles.stepDotDone,
-                            (st.skipped || !st.available) && styles.stepDotOff,
-                          ]}
-                        >
-                          {st.complete ? <Ionicons name="checkmark" size={11} color={SCAT.card} /> : null}
-                        </View>
-                        <View style={styles.flex}>
-                          <Text style={[styles.subTitle, st.current && styles.stepTitleCurrent, !st.available && styles.stepTitleOff]}>
-                            {STEP_INFO[x].title}
-                          </Text>
-                          {note(x)}
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              );
-            })}
-
-            <View style={styles.live}>
-              <Text style={styles.liveTitle}>Scores en direct</Text>
-              <LiveRow label="Symptômes" value={summary.symptom_count === null ? '—' : `${summary.symptom_count}/22 · ${summary.symptom_severity}/132`} />
-              <LiveRow label="Orientation" value={formatScore(summary.orientation, 5)} />
-              <LiveRow label="Mémoire immédiate" value={formatScore(summary.immediate, 30)} />
-              <LiveRow label="Concentration" value={formatScore(summary.concentration, 5)} />
-              <LiveRow label="Mémoire différée" value={formatScore(summary.delayed, 10)} />
-              <LiveRow label="Total cognitif" value={formatScore(summary.cognitive_total, 50)} strong />
-              <LiveRow label="mBESS" value={formatScore(summary.mbess, 30)} />
-              {summary.tandem_best !== null && <LiveRow label="Marche sur une ligne" value={`${summary.tandem_best} s`} />}
-            </View>
+            {stepperBody}
           </ScrollView>
         )}
 
@@ -468,12 +488,26 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
             </View>
           )}
           {/* En-tête de l'étape : fixe, seul le contenu dessous défile. */}
-          <View style={styles.stepHeadBar}>
+          <View style={[styles.stepHeadBar, compact && styles.stepHeadBarCompact]}>
             <View style={[styles.column, styles.stepHead]}>
-              <View style={styles.stepBadge}>
-                <Text style={styles.stepBadgeText}>Étape {info.number}</Text>
-              </View>
-              <Text style={styles.stepHeadTitle}>{info.title}</Text>
+              {showStepper ? (
+                <View style={styles.stepBadge}>
+                  <Text style={styles.stepBadgeText}>Étape {info.number}</Text>
+                </View>
+              ) : (
+                // Sans colonne des étapes : la pastille ouvre la liste (sauter une étape, scores en direct).
+                <Pressable
+                  onPress={() => setStepsOpen(true)}
+                  style={[styles.stepBadge, styles.stepBadgeButton]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Voir toutes les étapes et les scores"
+                  hitSlop={6}
+                >
+                  <Text style={styles.stepBadgeText}>Étape {info.number}/6</Text>
+                  <Ionicons name="chevron-down" size={14} color={SCAT.card} />
+                </Pressable>
+              )}
+              <Text style={[styles.stepHeadTitle, compact && styles.stepHeadTitleCompact]}>{info.title}</Text>
               {step === 'equilibre' ? (
                 <Pressable
                   onPress={() => showScat6Dialog({ title: MBESS_INFO.title, message: MBESS_INFO.message, buttons: [{ text: 'Compris' }] })}
@@ -489,7 +523,7 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
               ) : null}
             </View>
           </View>
-          <Scat6ScrollView ref={scrollRef} contentContainerStyle={styles.mainContent}>
+          <Scat6ScrollView ref={scrollRef} contentContainerStyle={[styles.mainContent, compact && styles.mainContentCompact]}>
             <View style={styles.column}>
               {step === 'decision' ? (
                 <DecisionStep
@@ -507,15 +541,34 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
           </Scat6ScrollView>
 
           {/* ---- Barre d'actions ---- */}
-          <View style={styles.footer}>
+          <View style={[styles.footer, compact && styles.footerCompact, { paddingBottom: Spacings.sm + insets.bottom }]}>
+            {/* Téléphone : message ou « Partie non réalisée » sur sa propre ligne, au-dessus des boutons. */}
+            {compact && (attempt > 0 && missing ? true : skippable) ? (
+              <View style={styles.footerNote}>
+                {attempt > 0 && missing ? (
+                  <View style={styles.missing}>
+                    <Ionicons name="alert-circle" size={18} color={SCAT.draft} />
+                    <Text style={[styles.missingText, styles.flexShrink]}>{missing.hint}</Text>
+                  </View>
+                ) : (
+                  <Scat6Link title="Partie non réalisée…" icon="remove-circle-outline" onPress={skip} />
+                )}
+              </View>
+            ) : null}
             <View style={styles.footerInner}>
               {previousStep(step, data) ? (
-                <Scat6Button title="Précédent" icon="arrow-back" variant="secondary" onPress={previous} />
+                <Scat6Button
+                  title={compact ? '' : 'Précédent'}
+                  accessibilityLabel="Étape précédente"
+                  icon="arrow-back"
+                  variant="secondary"
+                  onPress={previous}
+                />
               ) : (
                 <View />
               )}
               <View style={styles.footerCenter}>
-                {attempt > 0 && missing ? (
+                {compact ? null : attempt > 0 && missing ? (
                   <View style={styles.missing}>
                     <Ionicons name="alert-circle" size={18} color={SCAT.draft} />
                     <Text style={styles.missingText}>{missing.hint}</Text>
@@ -537,6 +590,22 @@ export const Scat6ExamView = ({ navigation, route }: { navigation: any; route: a
           </View>
         </View>
       </View>
+
+      {/* Téléphone : les étapes et les scores en direct dans une fenêtre du bas. */}
+      {!showStepper && (
+        <Modal visible={stepsOpen} transparent animationType="slide" onRequestClose={() => setStepsOpen(false)} statusBarTranslucent>
+          <Pressable style={styles.sheetBackdrop} onPress={() => setStepsOpen(false)} accessibilityLabel="Fermer" />
+          <View style={[styles.sheet, { paddingBottom: insets.bottom + Spacings.sm }]}>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>Étapes de l’examen</Text>
+              <Pressable onPress={() => setStepsOpen(false)} accessibilityLabel="Fermer" hitSlop={8}>
+                <Ionicons name="close" size={24} color={SCAT.muted} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={styles.stepperContent}>{stepperBody}</ScrollView>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 };
@@ -562,25 +631,32 @@ const LiveRow: React.FC<{ label: string; value: string; strong?: boolean }> = ({
 );
 
 /** État de la sauvegarde automatique, dans l'en-tête. */
-const SaveIndicator: React.FC<{ state: string; savedAt: Date | null; error: string | null; onRetry: () => void }> = ({
+const SaveIndicator: React.FC<{ state: string; savedAt: Date | null; error: string | null; onRetry: () => void; compact?: boolean }> = ({
   state,
   savedAt,
   error,
   onRetry,
+  compact,
 }) => {
   if (state === 'error') {
     return (
       <Pressable style={[styles.save, styles.saveError]} onPress={onRetry} accessibilityRole="button" accessibilityLabel={error ?? 'Réessayer'}>
         <Ionicons name="cloud-offline-outline" size={16} color={SCAT.card} />
-        <Text style={styles.saveText}>Non enregistré · réessayer</Text>
+        <Text style={styles.saveText}>{compact ? 'Réessayer' : 'Non enregistré · réessayer'}</Text>
       </Pressable>
     );
   }
   const busy = state === 'pending' || state === 'saving';
   return (
-    <View style={styles.save}>
+    <View
+      style={[styles.save, compact && styles.saveCompact]}
+      accessibilityLabel={busy ? 'Enregistrement en cours' : 'Examen enregistré'}
+    >
       <Ionicons name={busy ? 'sync-outline' : 'cloud-done-outline'} size={16} color={SCAT.card} />
-      <Text style={styles.saveText}>{busy ? 'Enregistrement…' : savedAt ? `Enregistré à ${formatTime(savedAt.toISOString())}` : 'Enregistré'}</Text>
+      {/* Téléphone : l'icône seule (nuage coché / en cours), le titre garde la place. */}
+      {compact ? null : (
+        <Text style={styles.saveText}>{busy ? 'Enregistrement…' : savedAt ? `Enregistré à ${formatTime(savedAt.toISOString())}` : 'Enregistré'}</Text>
+      )}
     </View>
   );
 };
@@ -806,6 +882,57 @@ const styles = StyleSheet.create({
   stepHeadTitle: {
     fontFamily: FONTS.title,
     fontSize: 26,
+    color: SCAT.blueInk,
+  },
+  stepHeadTitleCompact: {
+    fontSize: 20,
+  },
+  stepHeadBarCompact: {
+    paddingHorizontal: Spacings.md,
+  },
+  stepBadgeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  mainContentCompact: {
+    padding: Spacings.md,
+  },
+  flexShrink: {
+    flexShrink: 1,
+  },
+  footerCompact: {
+    paddingHorizontal: Spacings.md,
+  },
+  footerNote: {
+    alignItems: 'center',
+    marginBottom: Spacings.xs,
+  },
+  saveCompact: {
+    paddingHorizontal: 8,
+  },
+
+  /* ---- Fenêtre « Étapes » (téléphone) ---- */
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(18, 32, 58, 0.45)',
+  },
+  sheet: {
+    maxHeight: '80%',
+    backgroundColor: SCAT.card,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  sheetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacings.md,
+    paddingTop: Spacings.md,
+  },
+  sheetTitle: {
+    fontFamily: FONTS.title,
+    fontSize: 18,
     color: SCAT.blueInk,
   },
 

@@ -104,10 +104,10 @@ export const Scat6Evolution: React.FC<{
   return (
     <View style={styles.wrap}>
       <View style={styles.head}>
-        <View style={styles.flex}>
+        <View style={styles.headTitle}>
           <Scat6SectionTitle
             title="Évolution"
-            hint={`${shown.length < total ? `${shown.length} derniers examens sur ${total}` : `${total} examen(s)`} · pointillés verts : baseline de référence (valeur en vert sur l’axe) · survolez un point pour le détail`}
+            hint={`${shown.length < total ? `${shown.length} derniers examens sur ${total}` : `${total} examen(s)`} · pointillés verts : baseline de référence (valeur en vert sur l’axe) · survolez ou touchez un point pour le détail`}
           />
         </View>
         <RangeFilter range={range} total={total} onChange={setRange} />
@@ -383,10 +383,17 @@ const styles = StyleSheet.create({
   wrap: {
     gap: Spacings.sm,
   },
+  // Le filtre passe sous le titre quand la place manque (téléphone).
   head: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-end',
     gap: Spacings.md,
+  },
+  headTitle: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 260,
   },
   grid: {
     flexDirection: 'row',

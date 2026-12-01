@@ -43,7 +43,7 @@ import {
 } from '../components/Scat6UI';
 import { goUpToPatient, invalidateScat6, scat6PatientKey } from '../scat6Queries';
 import { formatDate } from '../scat6Format';
-import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, WEB_SIDEBAR_WIDTH } from '../scat6Theme';
+import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, WEB_SIDEBAR_WIDTH, useScat6PagePadding } from '../scat6Theme';
 import { RtsAction, Scat6RtsMoveModal, moveTitle } from './Scat6RtsMoveModal';
 
 const rtsKey = (id: number) => ['scat6', 'rts', id];
@@ -56,6 +56,7 @@ const rtsKey = (id: number) => ['scat6', 'rts', id];
  * Paramètres : { rtsId } pour un suivi existant, ou { patientId, injuryAt? } pour en ouvrir un.
  */
 export const Scat6RtsView = ({ navigation, route }: { navigation: any; route: any }) => {
+  const { pagePadding, arrowBottom } = useScat6PagePadding();
   const queryClient = useQueryClient();
   const rtsId = Number(route.params?.rtsId) || null;
   const patientId = Number(route.params?.patientId) || null;
@@ -190,7 +191,7 @@ export const Scat6RtsView = ({ navigation, route }: { navigation: any; route: an
   }
 
   const header = (subtitle: string, right?: React.ReactNode) => (
-    <Scat6Header title={`Retour au sport · ${patient.name}`} subtitle={subtitle} onBack={back} backLabel="Retour à la fiche" right={right} />
+    <Scat6Header title={`Retour au sport · ${patient.name}`} subtitle={subtitle} onBack={back} backLabel="Retour à la fiche" right={right} rightInline />
   );
 
   // Pas encore de suivi : date du choc puis ouverture.
@@ -198,7 +199,7 @@ export const Scat6RtsView = ({ navigation, route }: { navigation: any; route: an
     return (
       <View style={styles.page}>
         {header(`${sportLabel(patient.sport)} · né·e en ${patient.birth_year}`)}
-        <Scat6ScrollView contentContainerStyle={styles.scroll}>
+        <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
           <View style={[styles.column, { maxWidth: 720 }]}>
             <Scat6Card>
               <Scat6SectionTitle title="Ouvrir le suivi de reprise" hint="Protocole en 6 étapes, au moins 24 h par étape (consensus d’Amsterdam 2022)." />
@@ -384,7 +385,7 @@ export const Scat6RtsView = ({ navigation, route }: { navigation: any; route: an
           tone={finished ? 'success' : closed ? 'neutral' : 'warning'}
         />
       )}
-      <Scat6ScrollView contentContainerStyle={styles.scroll}>
+      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
         <View style={[styles.column, twoColumns && styles.row]}>
           {timeline}
           {side}

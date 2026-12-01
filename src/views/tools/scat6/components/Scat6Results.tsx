@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Spacings from '../../../../../constants/Spacings';
 import { CONSIGNES, returnLines, sportLabel } from '../../../../scat6/core/content';
 import { CompareRow, formatScore } from '../../../../scat6/core/scoring';
-import { SCAT, FONTS } from '../scat6Theme';
+import { SCAT, FONTS, useScat6Layout } from '../scat6Theme';
 
 /* ===================== TABLEAU ACTUEL / BASELINE ===================== */
 
@@ -30,7 +30,56 @@ const Delta: React.FC<{ value: number | null; higherIsWorse: boolean }> = ({ val
  * Tableau des scores : actuel, baseline et écart ; avec `previousLabel` (« H+5 »), aussi l'examen
  * précédent du même choc et l'évolution depuis cet examen.
  */
-export const Scat6CompareTable: React.FC<{ rows: CompareRow[]; withBaseline: boolean; previousLabel?: string | null }> = ({
+export const Scat6CompareTable: React.FC<{ rows: CompareRow[]; withBaseline: boolean; previousLabel?: string | null }> = (props) => {
+  const { compact } = useScat6Layout();
+  return compact ? <CompareListCompact {...props} /> : <CompareTableWide {...props} />;
+};
+
+/**
+ * Téléphone : pas de colonnes (jusqu'à 5 chiffres par ligne ne tiennent pas). Chaque domaine : libellé et
+ * score actuel sur une ligne, puis précédent / baseline avec leur écart en dessous.
+ */
+const CompareListCompact: React.FC<{ rows: CompareRow[]; withBaseline: boolean; previousLabel?: string | null }> = ({
+  rows,
+  withBaseline,
+  previousLabel,
+}) => (
+  <View style={styles.table}>
+    {rows.map((r, i) => {
+      const total = r.key === 'cognitive_total';
+      return (
+        <View key={r.key} style={[styles.compactRow, i % 2 === 1 && styles.trAlt, total && styles.trTotal]}>
+          <View style={styles.compactHead}>
+            <Text style={[styles.td, styles.compactLabel, total && styles.tdStrong]}>{r.label}</Text>
+            <Text style={[styles.td, styles.tdStrong, r.current === null && styles.tdMuted]}>
+              {r.current === null ? 'non réalisé' : formatScore(r.current, r.max, r.unit)}
+            </Text>
+          </View>
+          {previousLabel || withBaseline ? (
+            <View style={styles.compactRefs}>
+              {previousLabel ? (
+                <View style={styles.compactRef}>
+                  <Text style={styles.compactRefText}>
+                    {previousLabel} : {formatScore(r.previous, undefined, r.unit)}
+                  </Text>
+                  <Delta value={r.prevDelta} higherIsWorse={r.higherIsWorse} />
+                </View>
+              ) : null}
+              {withBaseline ? (
+                <View style={styles.compactRef}>
+                  <Text style={styles.compactRefText}>Baseline : {formatScore(r.baseline, undefined, r.unit)}</Text>
+                  <Delta value={r.delta} higherIsWorse={r.higherIsWorse} />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      );
+    })}
+  </View>
+);
+
+const CompareTableWide: React.FC<{ rows: CompareRow[]; withBaseline: boolean; previousLabel?: string | null }> = ({
   rows,
   withBaseline,
   previousLabel,
@@ -177,6 +226,35 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 13,
   },
+  compactRow: {
+    paddingVertical: 8,
+    paddingHorizontal: Spacings.sm,
+    gap: 4,
+  },
+  compactHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacings.sm,
+  },
+  compactLabel: {
+    flex: 1,
+  },
+  compactRefs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: Spacings.md,
+    rowGap: 4,
+  },
+  compactRef: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  compactRefText: {
+    fontFamily: FONTS.regular,
+    fontSize: 13,
+    color: SCAT.muted,
+  },
   cLabel: {
     flex: 2.2,
   },
@@ -224,6 +302,7 @@ const styles = StyleSheet.create({
   block: {
     flexGrow: 1,
     flexBasis: 320,
+    flexShrink: 1,
     borderRadius: 14,
     padding: Spacings.md,
     gap: 6,

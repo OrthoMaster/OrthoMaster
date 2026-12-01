@@ -1,4 +1,8 @@
+import { Platform, useWindowDimensions } from 'react-native';
+
 import Colors from '../../../../constants/Colors';
+import Spacings from '../../../../constants/Spacings';
+import { useFloatingTabBarInset } from '../../../component/booking/FloatingTabBar';
 
 /**
  * Couleurs de l'espace SCAT6 : le bleu de l'en-tête Outils (Colors.blue), décliné.
@@ -42,8 +46,20 @@ export const SCAT = {
 export const SEVERITY_COLORS = ['#FFFFFF', '#DCE9FA', '#BBD4F4', '#8FB8EC', '#5C96DF', '#3B72B9', '#24508F'];
 export const SEVERITY_TEXT = [SCAT.muted, SCAT.blueInk, SCAT.blueInk, SCAT.blueInk, '#FFFFFF', '#FFFFFF', '#FFFFFF'];
 
-/** Largeur de la barre latérale de l'application (AppTab.web) : le contenu est le reste. */
-export const WEB_SIDEBAR_WIDTH = 200;
+export const IS_WEB = Platform.OS === 'web';
+
+/** Largeur de la barre latérale de l'application (AppTab.web) : le contenu est le reste. Mobile : pas de barre. */
+export const WEB_SIDEBAR_WIDTH = IS_WEB ? 200 : 0;
+
+/** En dessous : mise en page « téléphone » (éléments empilés, libellés au-dessus des réponses). */
+export const COMPACT_WIDTH = 600;
+
+/** Largeur disponible pour le contenu (fenêtre moins la barre latérale web) et mode compact. */
+export const useScat6Layout = () => {
+  const { width } = useWindowDimensions();
+  const contentWidth = width - WEB_SIDEBAR_WIDTH;
+  return { contentWidth, compact: contentWidth < COMPACT_WIDTH };
+};
 /** Colonne de lecture des pages (listes, fiches). */
 export const PAGE_MAX_WIDTH = 1120;
 /** Hauteur de la barre d'onglets flottante + marges, à laisser libre en bas des pages. */
@@ -54,4 +70,23 @@ export const FONTS = {
   medium: 'Poppins-Medium',
   regular: 'Poppins-Regular',
   body: 'Roboto',
+};
+
+/**
+ * Marges des pages avec la barre d'onglets flottante : réduites sur téléphone, et en bas la place
+ * de la barre (zone sûre comprise : barre d'accueil de l'iPhone).
+ */
+export const useScat6PagePadding = () => {
+  const { compact } = useScat6Layout();
+  const barSpace = useFloatingTabBarInset();
+  const bottom = Math.max(barSpace, TAB_BAR_SPACE);
+  return {
+    pagePadding: {
+      paddingHorizontal: compact ? Spacings.md : Spacings.lg,
+      paddingTop: compact ? Spacings.md : Spacings.lg,
+      paddingBottom: bottom + Spacings.lg,
+    },
+    /** Flèche « défiler vers le bas » : au-dessus de la barre d'onglets. */
+    arrowBottom: bottom + Spacings.xs,
+  };
 };

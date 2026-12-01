@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { Audio } from 'expo-av';
 
 /**
@@ -31,7 +32,15 @@ export const cue = (kind: Cue) => {
     .catch(() => undefined);
 };
 
+let audioModeSet = false;
+
 /** Précharge les sons (à l'ouverture d'un examen) : le premier bip part sans délai. */
 export const preloadCues = () => {
+  // iPhone en mode silencieux : les bips doivent quand même sonner (le médecin ne regarde pas l'écran).
+  // Sans interrompre la musique d'une autre application.
+  if (Platform.OS !== 'web' && !audioModeSet) {
+    audioModeSet = true;
+    Audio.setAudioModeAsync({ playsInSilentModeIOS: true, shouldDuckAndroid: true }).catch(() => undefined);
+  }
   (['tick', 'start', 'end'] as Cue[]).forEach(load);
 };

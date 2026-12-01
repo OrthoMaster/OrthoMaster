@@ -12,7 +12,7 @@ import { dismissScat6Dialog, scat6Confirm } from '../components/Scat6Dialog';
 import { Scat6Button, Scat6Card, Scat6Choice, Scat6Instruction, Scat6Link, Scat6Notice, Scat6SectionTitle } from '../components/Scat6UI';
 import { Scat6Counter, Scat6Stopwatch, Scat6WordGrid } from '../components/Scat6Widgets';
 import { formatTime } from '../scat6Format';
-import { SCAT, FONTS } from '../scat6Theme';
+import { SCAT, FONTS, useScat6Layout } from '../scat6Theme';
 import { ScoreTile } from './StepsHistory';
 import type { StepProps } from './stepTypes';
 
@@ -27,6 +27,7 @@ export const MemoryStep: React.FC<StepProps> = ({ exam, data, showMissing, targe
   const trial = Math.min(2, Math.max(0, mem.current ?? 0));
   const words = WORD_LISTS[mem.list];
   const total = mem.trials.reduce((s, x) => s + x.length, 0);
+  const { compact } = useScat6Layout();
   const [reading, setReading] = useState<number | null>(null);
 
   // Lecture guidée : un mot surligné par seconde (rythme officiel), avec un tick.
@@ -79,13 +80,14 @@ export const MemoryStep: React.FC<StepProps> = ({ exam, data, showMissing, targe
 
       <Scat6Card ref={target('trials')} highlight={showMissing && !mem.endedAt && trial < 2}>
         <View style={styles.trialHead}>
-          <View style={styles.row}>
+          <View style={[styles.row, styles.trialChoices]}>
             {[0, 1, 2].map((i) => (
               <Scat6Choice
                 key={i}
                 label={`Essai ${i + 1} · ${mem.trials[i].length}/10`}
                 selected={trial === i}
                 onPress={() => exam.patchTests({ memory: { ...mem, current: i } })}
+                style={compact ? styles.trialChoiceCompact : null}
               />
             ))}
           </View>
@@ -202,7 +204,7 @@ export const ConcentrationStep: React.FC<StepProps> = ({ exam, data, showMissing
         <Scat6Instruction text={INSTRUCTIONS.months} />
         <Text style={styles.help}>Aide à l’examinateur : {MONTHS_REVERSED.join(' · ')}</Text>
         <View style={styles.monthsRow}>
-          <View style={styles.flex}>
+          <View style={styles.monthsWatch}>
             <Scat6Stopwatch
               onStop={(seconds) => exam.patchTests({ months: { ...months, seconds, done: true, errors: months.errors ?? 0 } })}
               onReset={() => exam.patchTests({ months: { ...months, seconds: null, done: false } })}
@@ -352,10 +354,15 @@ const styles = StyleSheet.create({
   },
   markRow: {
     flexDirection: 'row',
+    justifyContent: 'center',
     gap: Spacings.sm,
   },
+  // Deux boutons de même largeur ; sur téléphone ils se partagent la ligne au lieu de déborder.
   markButton: {
-    minWidth: 160,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 140,
+    maxWidth: 220,
   },
   waitWrap: {
     gap: Spacings.sm,
@@ -367,6 +374,15 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 13,
     color: SCAT.muted,
+  },
+  // Les pastilles d'essai passent à la ligne plutôt que de déborder ; téléphone : 3 colonnes égales.
+  trialChoices: {
+    flexShrink: 1,
+  },
+  trialChoiceCompact: {
+    flex: 1,
+    paddingHorizontal: 8,
+    justifyContent: 'center',
   },
   trialHead: {
     flexDirection: 'row',
@@ -426,7 +442,13 @@ const styles = StyleSheet.create({
     gap: Spacings.md,
     alignItems: 'center',
   },
+  // Chronomètre et erreurs côte à côte s'il y a la place, sinon l'un sous l'autre (téléphone).
+  monthsWatch: {
+    flexGrow: 1,
+    flexBasis: 280,
+  },
   monthsSide: {
+    flexGrow: 1,
     minWidth: 220,
     gap: Spacings.xs,
   },

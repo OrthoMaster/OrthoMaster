@@ -11,7 +11,7 @@ import { Scat6Badge, Scat6Button, Scat6Choice, Scat6Empty, Scat6Header, Scat6Loa
 import { EXAM_ICON } from './components/scat6Icons';
 import { SCAT6_EXAMS_KEY, openInPatients } from './scat6Queries';
 import { formatDate, relativeDay } from './scat6Format';
-import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE } from './scat6Theme';
+import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, useScat6Layout, useScat6PagePadding } from './scat6Theme';
 import { Scat6ScrollView } from './components/Scat6ScrollView';
 
 type Filter = 'all' | 'post_choc' | 'retest' | 'baseline';
@@ -21,6 +21,7 @@ type Filter = 'all' | 'post_choc' | 'retest' | 'baseline';
  * Un clic reprend le brouillon ou ouvre le rapport (dans la pile Patients).
  */
 export const Scat6ExamsView = ({ navigation }: { navigation: any }) => {
+  const { pagePadding, arrowBottom } = useScat6PagePadding();
   const [filter, setFilter] = useState<Filter>('all');
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: SCAT6_EXAMS_KEY, queryFn: getScat6Assessments });
 
@@ -34,7 +35,7 @@ export const Scat6ExamsView = ({ navigation }: { navigation: any }) => {
   return (
     <View style={styles.page}>
       <Scat6Header title="Examens" subtitle="Brouillons à reprendre et examens signés" />
-      <Scat6ScrollView contentContainerStyle={styles.scroll}>
+      <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
         <View style={styles.column}>
           {isLoading ? (
             <Scat6Loading />
@@ -97,6 +98,18 @@ export const Scat6ExamsView = ({ navigation }: { navigation: any }) => {
 
 const ExamRow: React.FC<{ exam: Scat6AssessmentRow; onPress: () => void }> = ({ exam: a, onPress }) => {
   const draft = a.status === 'draft';
+  // Téléphone : scores et pastille sous le nom (pas de colonnes à droite).
+  const { compact } = useScat6Layout();
+  const badge = draft ? (
+    <Scat6Badge label="Reprendre" tone="draft" icon="play" />
+  ) : a.exam_kind === 'baseline' ? (
+    <Scat6Badge label="Baseline" tone="success" />
+  ) : a.diagnosis ? (
+    <Scat6Badge
+      label={`Commotion : ${DIAGNOSIS_LABEL[a.diagnosis]}`}
+      tone={a.diagnosis === 'oui' ? 'danger' : a.diagnosis === 'differe' ? 'warning' : 'neutral'}
+    />
+  ) : null;
   return (
     <Pressable style={({ hovered }: any) => [styles.row, hovered && styles.rowHover]} onPress={onPress} accessibilityRole="button">
       <View style={[styles.icon, draft && styles.iconDraft]}>
@@ -106,31 +119,30 @@ const ExamRow: React.FC<{ exam: Scat6AssessmentRow; onPress: () => void }> = ({ 
         <Text style={styles.name} numberOfLines={1}>
           {a.patient_name}
         </Text>
-        <Text style={styles.meta} numberOfLines={1}>
+        <Text style={styles.meta} numberOfLines={compact ? 2 : 1}>
           {examLabel(a.exam_kind)} ·{' '}
           {draft
             ? `commencé ${relativeDay(a.started_at).toLowerCase()} · étape : ${a.step && a.step in STEP_INFO ? STEP_INFO[a.step as keyof typeof STEP_INFO].title : '—'}`
             : `signé le ${formatDate(a.completed_at)}`}
         </Text>
+        {compact && (
+          <View style={styles.compactLine}>
+            {badge}
+            {!draft && (
+              <Text style={styles.score}>
+                Cogn. {formatScore(a.summary?.cognitive_total ?? null, 50)} · sympt. {a.summary?.symptom_count ?? '—'}/22
+              </Text>
+            )}
+          </View>
+        )}
       </View>
-      {!draft && (
+      {!compact && !draft && (
         <View style={styles.scores}>
           <Text style={styles.score}>Cognitif {formatScore(a.summary?.cognitive_total ?? null, 50)}</Text>
           <Text style={styles.score}>Symptômes {a.summary?.symptom_count ?? '—'}/22</Text>
         </View>
       )}
-      <View style={styles.badge}>
-        {draft ? (
-          <Scat6Badge label="Reprendre" tone="draft" icon="play" />
-        ) : a.exam_kind === 'baseline' ? (
-          <Scat6Badge label="Baseline" tone="success" />
-        ) : a.diagnosis ? (
-          <Scat6Badge
-            label={`Commotion : ${DIAGNOSIS_LABEL[a.diagnosis]}`}
-            tone={a.diagnosis === 'oui' ? 'danger' : a.diagnosis === 'differe' ? 'warning' : 'neutral'}
-          />
-        ) : null}
-      </View>
+      {!compact && <View style={styles.badge}>{badge}</View>}
       <Ionicons name="chevron-forward" size={20} color={SCAT.blueLine} />
     </Pressable>
   );
@@ -208,6 +220,13 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 13,
     color: SCAT.text,
+  },
+  compactLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacings.xs,
+    marginTop: 4,
   },
   badge: {
     minWidth: 150,

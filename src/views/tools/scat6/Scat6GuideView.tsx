@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Spacings from '../../../../constants/Spacings';
 import { DISCLAIMER } from '../../../scat6/core/content';
 import { Scat6Card, Scat6Header, Scat6Notice, Scat6SectionTitle } from './components/Scat6UI';
-import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE } from './scat6Theme';
+import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, useScat6PagePadding } from './scat6Theme';
 import { Scat6ScrollView } from './components/Scat6ScrollView';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -14,7 +14,7 @@ const MATERIAL: { icon: IconName; text: string }[] = [
   { icon: 'home-outline', text: 'Une pièce calme, patient au repos, 10 à 15 minutes.' },
   { icon: 'resize-outline', text: 'Ruban adhésif au sol : ligne de 3 m (marche sur une ligne).' },
   { icon: 'square-outline', text: 'Mousse ≈ 50 × 40 × 6 cm (facultative, mBESS sur mousse).' },
-  { icon: 'stopwatch-outline', text: 'Chronomètre et signaux sonores intégrés : activez le son de l’ordinateur.' },
+  { icon: 'stopwatch-outline', text: 'Chronomètre et signaux sonores intégrés : activez le son de l’appareil (ordinateur, tablette ou téléphone).' },
 ];
 
 const STEPS: { n: string; title: string; text: string }[] = [
@@ -36,10 +36,12 @@ const RULES: { icon: IconName; text: string }[] = [
 ];
 
 /** Aide-mémoire du protocole SCAT6 (web) : matériel, déroulé, règles appliquées par l'outil. */
-export const Scat6GuideView = () => (
+export const Scat6GuideView = () => {
+  const { pagePadding, arrowBottom } = useScat6PagePadding();
+  return (
   <View style={styles.page}>
     <Scat6Header title="Protocole SCAT6" subtitle="Sport Concussion Assessment Tool, 6e édition (CISG 2023)" />
-    <Scat6ScrollView contentContainerStyle={styles.scroll}>
+    <Scat6ScrollView contentContainerStyle={[styles.scroll, pagePadding]} arrowBottom={arrowBottom}>
       <View style={styles.column}>
         <View style={styles.grid}>
           <Scat6Card style={styles.cell}>
@@ -78,7 +80,8 @@ export const Scat6GuideView = () => (
       </View>
     </Scat6ScrollView>
   </View>
-);
+  );
+};
 
 const Bullet: React.FC<{ icon: IconName; text: string }> = ({ icon, text }) => (
   <View style={styles.bullet}>
@@ -113,8 +116,10 @@ const styles = StyleSheet.create({
     gap: Spacings.md,
     alignItems: 'stretch',
   },
+  // 420 px par colonne ; sur téléphone la carte rétrécit à la largeur de l'écran.
   cell: {
     flexGrow: 1,
+    flexShrink: 1,
     flexBasis: 420,
   },
   bullet: {
@@ -144,6 +149,7 @@ const styles = StyleSheet.create({
   step: {
     flexGrow: 1,
     flexBasis: 300,
+    flexShrink: 1,
     flexDirection: 'row',
     gap: Spacings.sm,
   },
