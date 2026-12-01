@@ -193,6 +193,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                 icon={EXAM_ICON[k.id]}
                 title={k.label}
                 hint={k.hint}
+                tone={k.id === 'baseline' ? 'baseline' : 'exam'}
                 recommended={k.id === 'baseline' && !patient.has_baseline}
                 disabled={tooYoung}
                 onPress={() => start(k.id)}
@@ -201,6 +202,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
             {/* Retour au sport : 4e carte, à côté des examens. */}
             <KindCard
               width={cardWidth}
+              tone="rts"
               icon="walk-outline"
               title="Retour au sport"
               hint={
@@ -432,8 +434,19 @@ const PagerButton: React.FC<{
   </Pressable>
 );
 
+/**
+ * Couleur des cartes : examens en bleu Outils ; baseline en vert (même vert que les pointillés de baseline
+ * des graphiques et le badge « Baseline » de l'historique) ; retour au sport en violet (suivi, pas un examen).
+ */
+const KIND_TONES = {
+  exam: { bg: SCAT.blue, dark: SCAT.blueDark, hover: '#4F8DD8' },
+  baseline: { bg: '#43A36E', dark: SCAT.success, hover: '#3B9563' },
+  rts: { bg: SCAT.violet, dark: SCAT.violetDark, hover: '#8A75C0' },
+};
+
 const KindCard: React.FC<{
   width?: number;
+  tone?: keyof typeof KIND_TONES;
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   hint: string;
@@ -441,12 +454,13 @@ const KindCard: React.FC<{
   recommendedLabel?: string;
   disabled?: boolean;
   onPress: () => void;
-}> = ({ width, icon, title, hint, recommended, recommendedLabel = 'Recommandé', disabled, onPress }) => (
+}> = ({ width, tone = 'exam', icon, title, hint, recommended, recommendedLabel = 'Recommandé', disabled, onPress }) => (
   <Pressable
     style={({ hovered, pressed }: any) => [
       styles.kind,
+      { backgroundColor: KIND_TONES[tone].bg, borderBottomColor: KIND_TONES[tone].dark },
       width ? { width, flexGrow: 0, flexBasis: 'auto' } : null,
-      hovered && !disabled && styles.kindHover,
+      hovered && !disabled && { backgroundColor: KIND_TONES[tone].hover },
       pressed && !disabled && styles.kindPressed,
       disabled && styles.kindDisabled,
     ]}
@@ -527,9 +541,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 6,
     borderBottomColor: SCAT.blueDark,
     padding: Spacings.md,
-  },
-  kindHover: {
-    backgroundColor: '#4F8DD8',
   },
   kindPressed: {
     borderBottomWidth: 2,
