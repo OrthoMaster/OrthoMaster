@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, Pressable, TextInput, StyleSheet } from 'react-native';
+import { View, Text, Pressable, TextInput, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -10,6 +10,8 @@ import { getScat6Patients, Scat6Patient } from '../../../services/v2/Scat6Servic
 import { Scat6PatientForm } from './components/Scat6PatientForm';
 import { Scat6Badge, Scat6Button, Scat6Choice, Scat6Empty, Scat6Header, Scat6HeaderIconButton, Scat6Notice, Scat6PillBar } from './components/Scat6UI';
 import { Scat6PatientsSkeleton } from './components/Scat6Skeleton';
+import { Scat6SelfBaselineImport } from './selfBaseline/Scat6SelfBaselineImport';
+import { scat6Notify } from './components/Scat6Dialog';
 import { SPORT_ICON } from './components/scat6Icons';
 import { SCAT6_PATIENTS_KEY, invalidateScat6 } from './scat6Queries';
 import { initials, relativeDay } from './scat6Format';
@@ -26,6 +28,8 @@ export const Scat6PatientsView = ({ navigation }: { navigation: any }) => {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
+  // Mobile : scanner la baseline envoyée par un patient, puis l'ajouter à un patient existant ou à un nouveau.
+  const [scanning, setScanning] = useState(false);
 
   const { data: patients, isLoading, isError, refetch } = useQuery({
     queryKey: SCAT6_PATIENTS_KEY,
@@ -68,11 +72,27 @@ export const Scat6PatientsView = ({ navigation }: { navigation: any }) => {
         subtitle="Vos patients"
         rightInline
         right={
-          compact ? (
-            <Scat6HeaderIconButton icon="person-add-outline" accessibilityLabel="Nouveau patient" onPress={() => setCreating(true)} />
-          ) : (
-            <Scat6Button title="Nouveau patient" icon="person-add-outline" variant="light" small onPress={() => setCreating(true)} />
-          )
+          <>
+            {/* Mobile seulement : scan du QR de la baseline du patient (le web importe le PDF depuis la fiche). */}
+            {!IS_WEB &&
+              (compact ? (
+                <Scat6HeaderIconButton icon="qr-code-outline" accessibilityLabel="Scanner la baseline d’un patient" onPress={() => setScanning(true)} />
+              ) : (
+                <Scat6Button
+                  title=""
+                  icon="qr-code-outline"
+                  variant="light"
+                  small
+                  accessibilityLabel="Scanner la baseline d’un patient"
+                  onPress={() => setScanning(true)}
+                />
+              ))}
+            {compact ? (
+              <Scat6HeaderIconButton icon="person-add-outline" accessibilityLabel="Nouveau patient" onPress={() => setCreating(true)} />
+            ) : (
+              <Scat6Button title="Nouveau patient" icon="person-add-outline" variant="light" small onPress={() => setCreating(true)} />
+            )}
+          </>
         }
       />
 
@@ -163,6 +183,19 @@ export const Scat6PatientsView = ({ navigation }: { navigation: any }) => {
           )}
         </View>
       </Scat6ScrollView>
+
+      <Scat6SelfBaselineImport
+        visible={scanning}
+        onClose={() => setScanning(false)}
+        onImported={(patientId) => {
+          setScanning(false);
+          navigation.navigate('scat6-patient', { patientId });
+          setTimeout(
+            () => scat6Notify('Baseline ajoutée', 'Elle apparaît dans l’historique du patient, marquée « Baseline · patient », indicative.'),
+            Platform.OS === 'ios' ? 450 : 0
+          );
+        }}
+      />
 
       <Scat6PatientForm
         visible={creating}

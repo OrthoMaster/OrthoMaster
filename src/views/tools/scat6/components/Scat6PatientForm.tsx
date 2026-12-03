@@ -24,13 +24,15 @@ interface Props {
   onClose: () => void;
   onSaved: (patient: Scat6Patient) => void;
   onDeleted?: () => void;
+  /** Création : valeurs déjà connues (ex. baseline envoyée par le patient : année de naissance, sport). */
+  initial?: { name?: string; birth_year?: number; sport?: SportId };
 }
 
 /**
  * Création / modification d'un patient (fenêtre par-dessus la page).
  * Données anonymisées : un nom libre (initiales, code…) et l'année de naissance seulement.
  */
-export const Scat6PatientForm: React.FC<Props> = ({ visible, patient, onClose, onSaved, onDeleted }) => {
+export const Scat6PatientForm: React.FC<Props> = ({ visible, patient, onClose, onSaved, onDeleted, initial }) => {
   const [name, setName] = useState('');
   const [year, setYear] = useState('');
   const [sport, setSport] = useState<SportId | null>(null);
@@ -42,9 +44,9 @@ export const Scat6PatientForm: React.FC<Props> = ({ visible, patient, onClose, o
 
   useEffect(() => {
     if (!visible) return;
-    setName(patient?.name ?? '');
-    setYear(patient ? String(patient.birth_year) : '');
-    setSport(patient?.sport ?? null);
+    setName(patient?.name ?? initial?.name ?? '');
+    setYear(patient ? String(patient.birth_year) : initial?.birth_year ? String(initial.birth_year) : '');
+    setSport(patient?.sport ?? initial?.sport ?? null);
     setNotes(patient?.notes ?? '');
     setError(null);
     setTried(false);

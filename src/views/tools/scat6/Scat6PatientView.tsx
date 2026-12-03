@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -10,7 +10,13 @@ import { episodeIndex, formatInjury, sinceInjuryLabel } from '../../../scat6/cor
 import { MIN_AGE } from '../../../scat6/core/rules';
 import { patientStatusLabel } from '../../../scat6/core/rts';
 import type { ExamKind } from '../../../scat6/core/types';
-import { Scat6AssessmentRow, deleteScat6Draft, getScat6Patient, updateScat6Rts } from '../../../services/v2/Scat6Service';
+import {
+  Scat6AssessmentRow,
+  Scat6SelfBaseline,
+  deleteScat6Draft,
+  getScat6Patient,
+  updateScat6Rts,
+} from '../../../services/v2/Scat6Service';
 import { scat6Confirm, scat6Notify, showScat6Dialog } from './components/Scat6Dialog';
 import { Scat6PatientForm } from './components/Scat6PatientForm';
 import {
@@ -29,7 +35,11 @@ import { Scat6Evolution } from './components/Scat6Evolution';
 import { Scat6PageSkeleton } from './components/Scat6Skeleton';
 import { goUpToPatients, invalidateScat6, scat6PatientKey } from './scat6Queries';
 import { formatDate, formatDateTime, relativeDay } from './scat6Format';
-import { SCAT, FONTS, PAGE_MAX_WIDTH, TAB_BAR_SPACE, useScat6Layout, useScat6PagePadding } from './scat6Theme';
+import { SCAT, FONTS, IS_WEB, PAGE_MAX_WIDTH, TAB_BAR_SPACE, useScat6Layout, useScat6PagePadding } from './scat6Theme';
+import { selfBaselineSummary } from '../../../scat6/selfBaseline/payload';
+import { Scat6SelfBaselineImport } from './selfBaseline/Scat6SelfBaselineImport';
+import { Scat6SelfBaselineView } from './selfBaseline/Scat6SelfBaselineView';
+import { pickPatientPdf } from './selfBaseline/pickPatientPdf';
 import { Scat6ScrollView } from './components/Scat6ScrollView';
 
 /**
@@ -45,6 +55,9 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
   const { compact } = useScat6Layout();
   // Historique : 10 examens par page (du plus récent au plus ancien).
   const [page, setPage] = useState(0);
+  // Baseline envoyée par le patient : ajout (scan mobile, ou PDF importé sur le web : texte lu) et lecture.
+  const [importing, setImporting] = useState<{ text?: string } | null>(null);
+  const [viewing, setViewing] = useState<Scat6SelfBaseline | null>(null);
 
   const { data: patient, isLoading, isError, refetch } = useQuery({
     queryKey: scat6PatientKey(patientId),
@@ -77,9 +90,16 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
   const done = patient.assessments.filter((a) => a.status === 'completed');
   // Choc de chaque examen signé (déduit de l'ordre des examens, voir buildEpisodes).
   const episodes = episodeIndex(done);
-  const pageCount = Math.max(1, Math.ceil(done.length / HISTORY_PAGE));
+  // Historique : examens signés et baselines envoyées par le patient (indicatives), du plus récent au plus ancien.
+  const selfBaselines = patient.self_baselines ?? [];
+  const history: HistoryRow[] = [
+    ...done.map((a): HistoryRow => ({ kind: 'exam', a, at: a.started_at ?? a.completed_at ?? '' })),
+    ...selfBaselines.map((b): HistoryRow => ({ kind: 'self', b, at: b.completed_at ?? b.imported_at ?? '' })),
+  ].sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
+  const epOf = (row: HistoryRow | undefined) => (row?.kind === 'exam' ? episodes.get(row.a.uuid) : undefined);
+  const pageCount = Math.max(1, Math.ceil(history.length / HISTORY_PAGE));
   const currentPage = Math.min(page, pageCount - 1);
-  const pageRows = done.slice(currentPage * HISTORY_PAGE, (currentPage + 1) * HISTORY_PAGE);
+  const pageRows = history.slice(currentPage * HISTORY_PAGE, (currentPage + 1) * HISTORY_PAGE);
 
   const activeRts = patient.rts.find((r) => r.status === 'active') ?? null;
   // Suivi ouvert mais dépassé : l'état du patient vient d'un examen plus récent (nouveau choc).
@@ -143,6 +163,34 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
       return;
     }
     navigation.navigate('scat6-exam', { patientId: patient.id, kind });
+  };
+
+  /**
+   * Carte « Baseline » : la faire avec le patient (« Commencer »), ou ajouter celle qu'il a faite dans son
+   * application SCAT6 — scan du QR (mobile) ou PDF du patient (web). La boîte se ferme avant la fenêtre suivante.
+   */
+  const openBaseline = () => {
+    const later = (fn: () => void) => setTimeout(fn, Platform.OS === 'ios' ? 450 : 0);
+    showScat6Dialog({
+      title: 'Baseline',
+      message: IS_WEB
+        ? 'Faites la baseline avec le patient, ou importez le PDF de la baseline qu’il a faite dans son application SCAT6 (indicative).'
+        : 'Faites la baseline avec le patient, ou scannez le QR code de la baseline qu’il a faite dans son application SCAT6 (indicative).',
+      buttons: [
+        { text: 'Commencer', onPress: () => start('baseline') },
+        IS_WEB
+          ? { text: 'Importer le PDF du patient', onPress: importPdf }
+          : { text: 'Scanner le QR code du patient', onPress: () => later(() => setImporting({})) },
+        { text: 'Annuler', style: 'cancel' },
+      ],
+    });
+  };
+
+  const importPdf = async () => {
+    const picked = await pickPatientPdf();
+    if (!picked) return;
+    if ('title' in picked) return scat6Notify(picked.title, picked.message);
+    setImporting({ text: picked.text });
   };
 
   const removeDraft = async (a: Scat6AssessmentRow) => {
@@ -212,7 +260,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                 tone={k.id === 'baseline' ? 'baseline' : 'exam'}
                 recommended={k.id === 'baseline' && !patient.has_baseline}
                 disabled={tooYoung}
-                onPress={() => start(k.id)}
+                onPress={() => (k.id === 'baseline' ? openBaseline() : start(k.id))}
               />
             ))}
             {/* Retour au sport : 4e carte, à côté des examens. */}
@@ -304,8 +352,17 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
 
           {/* ---- Historique ---- */}
           <View style={styles.sectionGap} />
-          <Scat6SectionTitle title="Historique" hint={done.length ? `${done.length} examen(s) signé(s)` : null} />
-          {done.length === 0 ? (
+          <Scat6SectionTitle
+            title="Historique"
+            hint={
+              history.length
+                ? [done.length ? `${done.length} examen(s) signé(s)` : null, selfBaselines.length ? `${selfBaselines.length} baseline(s) du patient` : null]
+                    .filter(Boolean)
+                    .join(' · ')
+                : null
+            }
+          />
+          {history.length === 0 ? (
             <Scat6Card>
               <Text style={styles.emptyText}>
                 Aucun examen signé. {patient.has_baseline ? '' : 'Commencez par une baseline : les examens suivants s’y compareront.'}
@@ -324,17 +381,32 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                 <View style={styles.cGo} />
               </View>
               )}
-              {pageRows.map((a, i) => (
+              {pageRows.map((row, i) => {
+                if (row.kind === 'self') {
+                  // Baseline envoyée par le patient : hors choc, marquée « patient · indicative ».
+                  return (
+                    <React.Fragment key={`self-${row.b.id}`}>
+                      {i > 0 && epOf(pageRows[i - 1]) ? (
+                        <View style={[styles.tr, styles.noChocRow]}>
+                          <Text style={styles.noChocText}>Hors choc</Text>
+                        </View>
+                      ) : null}
+                      <SelfHistoryRow b={row.b} compact={compact} alt={i % 2 === 1} onPress={() => setViewing(row.b)} />
+                    </React.Fragment>
+                  );
+                }
+                const a = row.a;
+                return (
                 <React.Fragment key={a.uuid}>
                 {/* Un même choc regroupe ses examens (après un choc, re-tests) sous une ligne « Choc du … ». */}
-                {episodes.get(a.uuid) && !(i > 0 && episodes.get(pageRows[i - 1].uuid) === episodes.get(a.uuid)) ? (
+                {episodes.get(a.uuid) && !(i > 0 && epOf(pageRows[i - 1]) === episodes.get(a.uuid)) ? (
                   <View style={[styles.tr, styles.chocRow]}>
                     <Ionicons name="flash-outline" size={16} color={SCAT.blueInk} />
                     <Text style={styles.chocText}>Choc du {formatInjury(episodes.get(a.uuid)!.injuryAt ?? a.started_at)}</Text>
                   </View>
                 ) : null}
                 {/* Une baseline n'appartient à aucun choc : ligne neutre, pour ne pas la ranger sous le choc du dessus. */}
-                {!episodes.get(a.uuid) && i > 0 && episodes.get(pageRows[i - 1].uuid) ? (
+                {!episodes.get(a.uuid) && i > 0 && epOf(pageRows[i - 1]) ? (
                   <View style={[styles.tr, styles.noChocRow]}>
                     <Text style={styles.noChocText}>Hors choc</Text>
                   </View>
@@ -366,7 +438,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                     </View>
                     {/* Sans en-têtes de colonnes : le libellé dit ce qu'il signifie (« Commotion », et non « Oui »). */}
                     {a.exam_kind === 'baseline' ? (
-                      <Scat6Badge label="Baseline" tone="success" />
+                      <Scat6Badge label="Baseline · médecin" tone="success" />
                     ) : a.diagnosis ? (
                       <Scat6Badge
                         label={DIAGNOSIS_SHORT[a.diagnosis]}
@@ -400,7 +472,7 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                   <Text style={[styles.td, styles.cNum]}>{formatScore(a.summary?.mbess ?? null, 30)}</Text>
                   <View style={styles.cDiag}>
                     {a.exam_kind === 'baseline' ? (
-                      <Scat6Badge label="Baseline" tone="success" />
+                      <Scat6Badge label="Baseline · médecin" tone="success" />
                     ) : a.diagnosis ? (
                       <Scat6Badge
                         label={DIAGNOSIS_LABEL[a.diagnosis]}
@@ -414,11 +486,12 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
                 </Pressable>
                 )}
                 </React.Fragment>
-              ))}
+                );
+              })}
               {pageCount > 1 && (
                 <View style={styles.pager}>
                   <Text style={styles.pagerText}>
-                    {currentPage * HISTORY_PAGE + 1}–{currentPage * HISTORY_PAGE + pageRows.length} sur {done.length}
+                    {currentPage * HISTORY_PAGE + 1}–{currentPage * HISTORY_PAGE + pageRows.length} sur {history.length}
                   </Text>
                   <View style={styles.pagerButtons}>
                     <PagerButton icon="chevron-back" label="Page précédente" disabled={currentPage === 0} onPress={() => setPage(currentPage - 1)} />
@@ -444,6 +517,21 @@ export const Scat6PatientView = ({ navigation, route }: { navigation: any; route
           )}
         </View>
       </Scat6ScrollView>
+
+      <Scat6SelfBaselineImport
+        visible={!!importing}
+        text={importing?.text}
+        patient={patient}
+        onClose={() => setImporting(null)}
+        onImported={() => {
+          setImporting(null);
+          setTimeout(
+            () => scat6Notify('Baseline ajoutée', 'Elle apparaît dans l’historique, marquée « Baseline · patient », indicative.'),
+            Platform.OS === 'ios' ? 450 : 0
+          );
+        }}
+      />
+      <Scat6SelfBaselineView item={viewing} birthYear={patient.birth_year} onClose={() => setViewing(null)} />
 
       <Scat6PatientForm
         visible={editing}
@@ -503,6 +591,66 @@ const PagerButton: React.FC<{
     )}
   </Pressable>
 );
+
+type HistoryRow = { kind: 'exam'; a: Scat6AssessmentRow; at: string } | { kind: 'self'; b: Scat6SelfBaseline; at: string };
+
+/**
+ * Ligne d'historique d'une baseline envoyée par le patient : icône téléphone, « Baseline · patient » et
+ * « indicative », pas de mBESS (non fait par le patient). Ouvre la lecture (et « Retirer du dossier »).
+ */
+const SelfHistoryRow: React.FC<{ b: Scat6SelfBaseline; compact: boolean; alt: boolean; onPress: () => void }> = ({ b, compact, alt, onPress }) => {
+  const s = selfBaselineSummary(b.payload);
+  const sym = s.symptoms ? `${s.symptoms.count}·${s.symptoms.severity}` : '—·—';
+  const cogn = formatScore(s.total?.score ?? null, 50);
+  const badge = <Scat6Badge label="Baseline · patient" tone="warning" icon="phone-portrait-outline" />;
+  if (compact) {
+    return (
+      <Pressable
+        style={({ pressed }: any) => [styles.tr, styles.trCompact, alt && styles.trAlt, pressed && styles.trHover]}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`Baseline envoyée par le patient, ${formatDateTime(b.completed_at)}, indicative`}
+      >
+        <View style={styles.flex}>
+          <View style={styles.kindCell}>
+            <Ionicons name="phone-portrait-outline" size={16} color={SCAT.warning} />
+            <Text style={[styles.td, styles.flexShrink]} numberOfLines={1}>
+              Baseline envoyée par le patient
+            </Text>
+          </View>
+          <Text style={styles.compactMeta}>
+            {formatDateTime(b.completed_at)} · sympt. {sym} · cogn. {cogn} · indicative
+          </Text>
+        </View>
+        {badge}
+      </Pressable>
+    );
+  }
+  return (
+    <Pressable
+      style={({ hovered }: any) => [styles.tr, alt && styles.trAlt, hovered && styles.trHover]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Baseline envoyée par le patient, ${formatDateTime(b.completed_at)}, indicative`}
+    >
+      <Text style={[styles.td, styles.cDate]}>{formatDateTime(b.completed_at)}</Text>
+      <View style={[styles.cKind, styles.kindCell]}>
+        <Ionicons name="phone-portrait-outline" size={16} color={SCAT.warning} />
+        <Text style={styles.td}>
+          Baseline envoyée par le patient
+          <Text style={styles.since}> · indicative</Text>
+        </Text>
+      </View>
+      <Text style={[styles.td, styles.cNum]}>{sym.replace('·', ' · ')}</Text>
+      <Text style={[styles.td, styles.cNum]}>{cogn}</Text>
+      <Text style={[styles.td, styles.cNum]}>—</Text>
+      <View style={styles.cDiag}>{badge}</View>
+      <View style={styles.cGo}>
+        <Ionicons name="eye-outline" size={20} color={SCAT.blue} />
+      </View>
+    </Pressable>
+  );
+};
 
 /**
  * Couleur des cartes : examens en bleu Outils ; baseline en vert (même vert que les pointillés de baseline

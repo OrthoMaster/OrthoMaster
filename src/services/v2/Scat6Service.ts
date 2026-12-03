@@ -7,6 +7,7 @@ import axiosInstance, { baseUrl } from './axiosInstance';
 
 import type { Diagnosis, ExamKind, ListId, Neuro, Scat6Data, Scat6Step, Scat6Summary, SportId } from '../../scat6/core/types';
 import type { PatientStatus, RtsSetback, RtsStepNumber, RtsStepState } from '../../scat6/core/rts';
+import type { SelfBaselineQr } from '../../scat6/selfBaseline/payload';
 
 /**
  * API SCAT6 (Outils › SCAT6, médecins seulement). Routes : orthomaster-cms › Scat6Controller.
@@ -77,10 +78,26 @@ export interface Scat6RtsDetail extends Scat6Rts {
   exams_since_injury: { uuid: string; exam_kind: ExamKind; diagnosis: Diagnosis | null; completed_at: string | null }[];
 }
 
+/**
+ * Baseline envoyée par le patient (application patient, QR « SCAT6:2: » scanné ou PDF importé).
+ * Indicative : jamais comparée aux examens SCAT6 du médecin.
+ */
+export interface Scat6SelfBaseline {
+  id: number;
+  patient_id: number;
+  qr_id: string;
+  content_version: string;
+  completed_at: string | null;
+  imported_at: string | null;
+  payload: SelfBaselineQr;
+}
+
 export interface Scat6PatientDetail extends Scat6Patient {
   assessments: Scat6AssessmentRow[];
   /** Suivis de reprise, le plus récent en tête. */
   rts: Scat6Rts[];
+  /** Baselines envoyées par le patient, la plus récente en tête (absent avec un ancien serveur). */
+  self_baselines?: Scat6SelfBaseline[];
 }
 
 export interface Scat6AssessmentDetail extends Scat6AssessmentRow {
@@ -147,6 +164,17 @@ export const updateScat6Patient = (id: number, input: Scat6PatientInput) =>
 
 export const deleteScat6Patient = (id: number) =>
   unwrap<undefined>(axiosInstance.delete(`${baseUrl}/scat/patients/${id}`));
+
+/* ---- Baselines envoyées par le patient ---- */
+
+/** Erreur 409 : cette baseline est déjà dans le dossier du patient. */
+export const isScat6Duplicate = (e: unknown) => e instanceof Scat6Error && e.status === 409;
+
+export const importScat6SelfBaseline = (patientId: number, payload: SelfBaselineQr) =>
+  unwrap<Scat6SelfBaseline>(axiosInstance.post(`${baseUrl}/scat/patients/${patientId}/self-baselines`, { payload }));
+
+export const deleteScat6SelfBaseline = (id: number) =>
+  unwrap<undefined>(axiosInstance.delete(`${baseUrl}/scat/self-baselines/${id}`));
 
 /* ---- Examens ---- */
 
