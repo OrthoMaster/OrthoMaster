@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Linking, Platform } from 'react-native';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { requireOptionalNativeModule } from 'expo';
 import { Ionicons } from '@expo/vector-icons';
 
 import Spacings from '../../../../../constants/Spacings';
@@ -10,24 +10,43 @@ import { SCAT, FONTS } from '../scat6Theme';
 const FRAME = 250;
 
 /**
+ * expo-camera n'est chargé que si son module natif est dans l'application installée : un `import` direct
+ * lève une erreur au démarrage (écran blanc) sur une version construite sans la caméra. Web : pas de scan.
+ */
+const cameraModule: typeof import('expo-camera') | null =
+  Platform.OS !== 'web' && requireOptionalNativeModule('ExpoCamera') ? require('expo-camera') : null;
+
+type Props = { active: boolean; onScanned: (text: string) => void; onCancel: () => void };
+
+/**
  * Caméra arrière qui lit les QR codes (mobile). Le QR « SCAT6:2: » s'affiche dans l'application patient
  * (bouton QR) et en haut à droite de son PDF. `active` : la caméra ne tourne que sur cette étape.
- * Web : pas de scan (import du PDF à la place).
  */
-export const Scat6QrCamera: React.FC<{ active: boolean; onScanned: (text: string) => void; onCancel: () => void }> = ({
-  active,
-  onScanned,
-  onCancel,
-}) => {
-  const [permission, requestPermission] = useCameraPermissions();
-
+export const Scat6QrCamera: React.FC<Props> = (props) => {
   if (Platform.OS === 'web') {
     return (
       <Message icon="desktop-outline" text="Le scan se fait depuis l’application mobile. Sur le web, importez le PDF du patient.">
-        <Scat6Button title="Fermer" variant="secondary" onPress={onCancel} />
+        <Scat6Button title="Fermer" variant="secondary" onPress={props.onCancel} />
       </Message>
     );
   }
+  if (!cameraModule) {
+    return (
+      <Message
+        icon="cloud-download-outline"
+        text="Cette version de l’application ne peut pas encore utiliser la caméra. Mettez OrthoMaster à jour pour scanner le QR code."
+      >
+        <Scat6Button title="Fermer" variant="secondary" onPress={props.onCancel} />
+      </Message>
+    );
+  }
+  return <Scanner {...props} camera={cameraModule} />;
+};
+
+const Scanner: React.FC<Props & { camera: typeof import('expo-camera') }> = ({ active, onScanned, onCancel, camera }) => {
+  const { CameraView, useCameraPermissions } = camera;
+  const [permission, requestPermission] = useCameraPermissions();
+
   if (!permission) return <View style={styles.dark} />;
   if (!permission.granted) {
     return (
